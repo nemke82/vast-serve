@@ -16,6 +16,7 @@ DFlash2 drafting). GGUF models run on llama.cpp.
 
 - [Renting the instance](#renting-the-instance)
 - [Setup, step by step](#setup-step-by-step)
+  - [Set up the vast CLI and API key](#3-set-up-the-vast-cli-and-api-key) (needed for `./stop.sh`)
 - [Connecting Claude Code, Codex and other tools](#connecting-claude-code-codex-and-other-tools)
   - [Test the model in a fresh Claude Code](#test-the-model-in-a-fresh-claude-code)
 - [Commands](#commands)
@@ -78,27 +79,80 @@ ssh-keygen -t ed25519 -N "" -C "vast-serve" -f ~/.ssh/id_ed25519_vast
 export VAST_SSH_KEY=~/.ssh/id_ed25519_vast    # set this in every terminal where you use vast-serve
 ```
 
-### 3. Install the vast CLI (recommended)
+### 3. Set up the vast CLI and API key
 
-**`./stop.sh` needs the CLI, logged in, to stop or destroy the instance.** The CLI can also add SSH keys and look up the
-instance's address. Without it, do these things on the vast.ai website.
+**`./stop.sh` can only stop or destroy your instance if the vast CLI is logged in.** Do this before you rent, so you can
+end billing when you're done. The CLI can also add SSH keys and look up the instance's address. Without it, use the
+[vast.ai console](https://console.vast.ai/instances/) for all of this.
+
+**a) Install the CLI:**
 
 ```bash
 uv tool install vastai      # or: pipx install vastai
-vastai set api-key          # paste your key at the hidden prompt
-vastai show instances       # must list your instances, not "requires login"
+vastai --version            # "command not found"? Run: uv tool update-shell (or pipx ensurepath), open a new terminal
 ```
 
-Create the API key on the Keys page of the vast.ai console. Don't put it on the command line, because it would be saved
-in your shell history. Run `set api-key` in a normal interactive terminal.
+**b) Create an API key.** This is different from your SSH key. The SSH key logs in to the instance. The API key
+controls your vast.ai account, including what you rent.
+
+1. Open the [Keys page](https://cloud.vast.ai/manage-keys/) and click **+New** in the API Keys section. If you use a
+   team, first switch to the account that owns the instance.
+2. Name it, for example `vast-serve`. **By default, a new key has full access to your account**, so limit its
+   permissions to the ones below. The names in the console may look a little different.
+3. Create and copy the key. vast.ai's docs say you may only see it once.
+
+| permission | needed for |
+|---|---|
+| `instance_read` | listing instances, looking up the address, confirming a stop or destroy |
+| `instance_write` | `./stop.sh`, `./stop.sh --destroy`, `vastai start instance`, `vastai attach ssh` |
+| `user_write` (optional) | only for `vastai create ssh-key`. It can also change your account, including creating API keys, so it's better to leave it out and add the SSH key to your account on the Keys page. |
+
+These come from [vast.ai's permissions reference](https://docs.vast.ai/api-reference/permissions). We haven't tested a
+limited key with vast-serve yet. **`instance_write` can also rent new instances**, so even a limited key can spend your
+money.
+
+**c) Save the key** in a normal interactive terminal. Run the command **without** the key, then paste it at the hidden
+prompt, which keeps it out of your shell history:
+
+```bash
+vastai set api-key
+chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/vastai/vast_api_key"   # only your user can read it
+```
+
+**d) Check that you're logged in.** This only lists your instances, it doesn't change them:
+
+```bash
+vastai show instances
+```
+
+You should see your instances, or an empty list if you haven't rented one yet. **Don't run `./stop.sh` as a test: it
+really stops the instance.** The list also doesn't show whether the key has `instance_write`. The first stop will, so look
+for `CONFIRMED`. If you don't see it, use the console.
+
+**Keep the key safe.** Treat it like a password. Never put it in this repo, a chat, a screenshot or the rented instance.
+API keys don't expire by default. If one leaks, delete it on the Keys page right away, check your instances and billing,
+then create a new one. When you no longer need a key, delete it there too. Deleting only the local file doesn't revoke it.
+
+| problem | fix |
+|---|---|
+| `This action requires login` | No key is saved, or it's no longer valid. Repeat step c, with a new key if needed. Run it as your normal user, not with `sudo`, because each user has their own key. |
+| `401` or `403` | The key is wrong, was deleted or lacks a permission. Check it on the Keys page. |
+| "That isn't a Vast API key" | Copy the whole API key (64 characters, 0-9 and a-f), not your SSH key. |
+| you saved a new key but the old one is still used | `VAST_API_KEY` is set and overrides the saved key. Run `unset VAST_API_KEY` and remove it from your shell startup files. |
+| `set api-key` doesn't ask for the key | Use a normal terminal, not a script or an AI tool's shell. |
+| your instance isn't listed | The key belongs to another account or team. Create one in the account that owns the instance. |
+| `stop.sh`: `no instance ID is saved` | Add the ID: `./stop.sh --instance 1234567`. |
+| `stop.sh`: `MAY STILL BE BILLING` | Open the [console](https://console.vast.ai/instances/) **now** and stop or destroy the instance there. Then fix the key. |
 
 ### 4. Add the public key
 
 **Before you rent:** add it to your account. Account keys only reach instances created **afterwards**.
 
 ```bash
-vastai create ssh-key ~/.ssh/id_ed25519_vast.pub
+vastai create ssh-key ~/.ssh/id_ed25519_vast.pub    # needs user_write
 ```
+
+With a limited API key, add it on the [Keys page](https://cloud.vast.ai/manage-keys/) instead.
 
 **If the instance already exists:** attach the key to it. Replace `1234567` with your instance ID.
 
@@ -421,7 +475,8 @@ stored in `~/.local/state/vast-serve`, not in the repo.
 - **Done for a while?** `./stop.sh --destroy` ends all of the instance's billing. Next time, rent a new instance and start
   fresh. This is the closest match to colab-serve's `stop.sh`. Volumes you rented separately bill on their own.
 
-Stopping and destroying need the vast CLI, **logged in** (`vastai set api-key`), and the instance ID. The ID is saved if
+Stopping and destroying need the instance ID and the vast CLI, **logged in** (see
+[step 3](#3-set-up-the-vast-cli-and-api-key)). The ID is saved if
 you used `--instance` with `start.sh`. Otherwise, add it: `./stop.sh --instance 1234567`.
 
 **Look for `CONFIRMED` at the end.** The vast CLI can exit 0 when a request fails, so `stop.sh` only reports success (and

@@ -63,7 +63,8 @@ still_billing() { # message
   { echo
     echo "!!! NOT CONFIRMED: INSTANCE ${INSTANCE:-(ID unknown)} MAY STILL BE BILLING !!!"
     echo "    $1"
-    echo "    Check it, and stop or destroy it, at $CONSOLE"; } >&2
+    echo "    Check it, and stop or destroy it, at $CONSOLE"
+    echo "    API key setup: README.md, step 3"; } >&2
   exit 1
 }
 
