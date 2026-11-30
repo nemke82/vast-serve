@@ -1,17 +1,67 @@
 # vast-serve
 
-**Turn a rented [vast.ai](https://vast.ai) multi-GPU instance into your own LLM endpoint.**
+[![tests](https://github.com/nemke82/vast-serve/actions/workflows/tests.yml/badge.svg)](https://github.com/nemke82/vast-serve/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![tested on: 4x RTX 3090](https://img.shields.io/badge/tested%20on-4x%20RTX%203090-76b900.svg)](#measured-results)
 
-Sister project of [colab-serve](https://github.com/nemke82/colab-serve). You rent the instance. One command then
-builds the engine, downloads the model and tunnels the server to `http://127.0.0.1:18300`. You get an
-**OpenAI-compatible** API, an **Anthropic-compatible** API (so Claude Code works) and a web UI.
+**Run a 321B model on GPUs you rent from [vast.ai](https://vast.ai), and use it from Claude Code, Codex or any
+OpenAI-compatible tool.**
 
-It was designed for **4× RTX 3090** running **GLM-5.3-Flash 321B** (EXL3, [Project Maya](https://github.com/mw00/project-maya),
-DFlash2 drafting). GGUF models run on llama.cpp.
+vast-serve sets up an instance you've rented: it checks the hardware, installs the engine, downloads the model, starts
+the server and opens an SSH tunnel to `http://127.0.0.1:18300`.
 
-> **Status:** `glm53-305` was built, loaded and used on a real 4× RTX 3090 vast.ai instance
-> ([results](#measured-results)). `./stop.sh` stopped that instance and vast.ai confirmed it. `./stop.sh --destroy`,
-> resuming a stopped instance and the other profiles haven't been tested on a real instance yet.
+| GLM-5.3-Flash 321B (3.05 bpw) on 4× RTX 3090 | |
+|---|---|
+| Speed | **70-78 tokens/s** for code and prose with short prompts |
+| Context | set to 128K (longest prompt tested: about 11K tokens) |
+| Tool use | short tasks worked in **Claude Code** and **Codex** |
+| Price | about **$0.81/hour** for our instance, as listed by vast.ai. Prices vary, and data transfer can cost extra. |
+
+Details are in [Measured results](#measured-results).
+
+## Features
+
+- **OpenAI and Anthropic APIs, plus a web UI**, on your own machine through SSH. The model server isn't open to the
+  internet.
+- **Checks before it downloads.** Disk, VRAM, CPU and RAM are checked first, using the container's limits and not just
+  the host's.
+- **Keeps going if you disconnect.** Run the same command to re-attach. Finished steps are skipped.
+- **Confirmed stops.** `./stop.sh` only reports success once vast.ai's instance list shows that the instance stopped.
+- **Two engines.** [Project Maya](https://github.com/mw00/project-maya) for GLM-5.3-Flash (EXL3 with DFlash2 drafting)
+  and [llama.cpp](https://github.com/ggml-org/llama.cpp) for GGUF models. Both versions are pinned.
+
+## Quick start
+
+You need a rented instance ([what to rent](#renting-the-instance)), your SSH key on it, and the vast CLI logged in
+([full setup](#setup-step-by-step)). Replace the ID, port and host with yours:
+
+```bash
+git clone https://github.com/nemke82/vast-serve.git && cd vast-serve
+export VAST_SSH_KEY=~/.ssh/id_ed25519_vast
+
+./start.sh glm53-305 --check --instance 1234567 --ssh 'ssh -p PORT root@HOST'   # check the hardware first
+./start.sh glm53-305 --bg      # install, serve and connect
+./stop.sh                      # stop the instance: THE DISK STILL BILLS
+./stop.sh --destroy            # or delete it and all its files to end all its billing
+```
+
+Then [connect Claude Code, Codex or another tool](#connecting-claude-code-codex-and-other-tools).
+
+> [!WARNING]
+> - **Billing starts when you rent** and continues until you delete the instance. A stopped instance still bills for its
+>   disk.
+> - **The machine isn't yours.** Its owner may be able to read your prompts and files. Don't send private data.
+> - **The models are uncensored, and the GLM-5.3 profiles use a drafter licensed for non-commercial use only.** See
+>   [Privacy and responsible use](#privacy-and-responsible-use).
+
+### Project status
+
+| | |
+|---|---|
+| **Tested on a real instance** | `glm53-305` (build, load, speed, short tool-use tasks) and stopping with `./stop.sh` |
+| **Not tested on one yet** | `./stop.sh --destroy`, resuming a stopped instance, the other profiles, long coding sessions and prompts near 128K |
+
+Want to use Google Colab instead? See the sister project, **[colab-serve](https://github.com/nemke82/colab-serve)**.
 
 ## Contents
 
@@ -26,6 +76,8 @@ DFlash2 drafting). GGUF models run on llama.cpp.
 - [Adding a model](#adding-a-model)
 - [Troubleshooting](#troubleshooting)
 - [Privacy and responsible use](#privacy-and-responsible-use)
+- [Contributing](#contributing)
+- [Credits](#credits)
 
 ## Renting the instance
 
@@ -571,6 +623,11 @@ Logs are in `/workspace/vast-serve/run/`. Run the offline tests with `tests/test
 - The bundled profiles are **abliterated** community models without refusal behaviour. You are responsible for how you
   use them, and for following the law, vast.ai's terms and the licenses.
 - **The DFlash2 drafter is CC BY-NC-ND 4.0: non-commercial use only.** Every Maya profile here uses it.
+
+## Contributing
+
+Test results from other GPUs are especially welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

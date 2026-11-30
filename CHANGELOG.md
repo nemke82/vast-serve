@@ -1,0 +1,27 @@
+# Changelog
+
+Versions use the release date: `vYYYY.MM.DD`.
+
+## v2026.11.30
+
+First release.
+
+### Added
+
+- One command that checks the hardware, installs the engine, downloads and serves the model, runs a test completion and
+  opens an SSH tunnel. The install continues on the instance if the connection drops.
+- GLM-5.3-Flash 321B profiles (EXL3 at 2.51, 3.05 and 4.05 bpw) on Project Maya v1.1.86 with DFlash2 drafting.
+- GGUF profiles on llama.cpp: GLM-4.5-Air, Qwen3.5-122B and GLM-4.7-Flash.
+- A RAM cap and CPU thread setting based on the container's limits.
+- `stop.sh` stops or deletes the instance, and only reports success once vast.ai's instance list confirms it.
+- Guides for Claude Code, Codex, OpenCode, Aider and other clients.
+
+### Tested on real hardware
+
+- `glm53-305` on 4x RTX 3090: build, load, speed, and short tool-use tasks in Claude Code and Codex.
+- Stopping the instance with `./stop.sh`.
+
+### Not tested on real hardware yet
+
+- `./stop.sh --destroy`, resuming a stopped instance, and the other profiles.
+- Long coding sessions and prompts near the 128K context limit.

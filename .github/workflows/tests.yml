@@ -1,0 +1,19 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Lint
+        run: shellcheck -S warning ./*.sh remote/*.sh tests/test.sh
+      - name: Offline tests (no GPU or vast.ai account needed)
+        run: tests/test.sh
