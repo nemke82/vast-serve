@@ -32,7 +32,7 @@ VAST="${VASTAI_BIN:-vastai}"
 # Check everything before touching anything, so a refused --destroy leaves the model running.
 if [ "$ACTION" = pause ] || [ "$ACTION" = destroy ]; then
   [[ "$INSTANCE" =~ ^[0-9]+$ ]] || die "--$ACTION needs --instance ID (vast.ai > Instances). NOTHING was changed, billing continues."
-  vast_cli || die "--$ACTION needs the vast CLI (uv tool install vastai && vastai set api-key <KEY>). NOTHING was changed, billing continues."
+  vast_cli || die "--$ACTION needs the vast CLI (uv tool install vastai && vastai set api-key). NOTHING was changed, billing continues."
   "$VAST" show instance "$INSTANCE" || die "can't look up instance $INSTANCE. NOTHING was changed."
 fi
 if [ "$ACTION" = destroy ] && [ "$YES" = 0 ]; then

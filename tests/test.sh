@@ -38,6 +38,7 @@ cfg() { env -i PATH="$PATH" ROOT=/r PACK=/p CTX=131072 DFLASH=/d.gguf MODEL_NAME
   python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); print(c["gpu"], c["env"], "k8v4" in c["args"], c["args"][c["args"].index("--kv")+1])' "$T/c.json"; }
 is "config, host RAM"  "$(cfg RAM_GB=200 RAM_SRC=host CPU_QUOTA=)" "[0, 1, 2, 3] {} False int8"
 is "config, limits"    "$(cfg RAM_GB=54 RAM_SRC=container CPU_QUOTA=16)" "[0, 1, 2, 3] {'MAYA_GLM_RAM_GB': '38', 'MAYA_GLM_CPU_LANE': '8'} False int8"
+is "config fits max_tokens" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["fit_max_tokens"])' "$T/c.json")" True
 if [ -n "${MAYA_SRC:-}" ]; then
   out="$(cd "$MAYA_SRC" && PYTHONPATH="tools:." python3 -c '
 import json, sys

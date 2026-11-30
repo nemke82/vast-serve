@@ -12,6 +12,18 @@ DFlash2 drafting). GGUF models run on llama.cpp.
 > **Status:** the scripts pass offline tests and a simulated end-to-end run. They have **not yet been run on a real
 > vast.ai instance**.
 
+## Contents
+
+- [Renting the instance](#renting-the-instance)
+- [Setup, step by step](#setup-step-by-step)
+- [Connecting Claude Code, Codex and other tools](#connecting-claude-code-codex-and-other-tools)
+- [Commands](#commands)
+- [Stopping: what still bills](#stopping-what-still-bills)
+- [How it works](#how-it-works)
+- [Adding a model](#adding-a-model)
+- [Troubleshooting](#troubleshooting)
+- [Privacy and responsible use](#privacy-and-responsible-use)
+
 ## Renting the instance
 
 | setting | value |
@@ -22,8 +34,8 @@ DFlash2 drafting). GGUF models run on llama.cpp.
 | Container disk | 200 GB for one GLM-5.3 profile up to 3.05 bpw, 500 GB to keep several |
 | CPU | AVX2 required. More real cores help, because the CPU computes experts that stay in RAM. |
 
-Container disk size is fixed when you rent. Add your SSH public key to your vast account **before** renting. Keys
-added later only reach new instances. For a running instance, use the key icon on its card or `vastai attach ssh`.
+Container disk size is fixed when you rent. If you can, add your SSH key to your vast account **before** renting (see
+[step 4](#4-add-the-public-key)).
 
 ### Why RAM matters
 
@@ -44,36 +56,271 @@ use, not the RAM of the whole host. `./start.sh --check` shows it.
 For reference, Maya's README lists a user's 4× RTX 3090 at 86.5 tok/s (Maya-M quant with DFlash2, 256K context). That's
 a different quant and host, so expect different numbers.
 
-## Quick start
+## Setup, step by step
 
-You need `bash`, `ssh`, `curl`, `tar` and `python3` on your machine.
+You need `bash`, `ssh`, `curl`, `tar` and `python3` on your machine (Linux; other systems are untested).
 
-```bash
-git clone https://github.com/nemke82/vast-serve.git && cd vast-serve
-
-# Paste the SSH command from vast.ai > Instances > Connect. It is remembered.
-# export VAST_SSH_KEY=~/.ssh/id_ed25519     # only if it isn't one of ssh's default keys
-./start.sh glm53-305 --check --ssh 'ssh -p 12345 root@1.2.3.4'   # hardware check, installs nothing
-./start.sh glm53-305 --bg                                        # build, download, serve, tunnel
-./status.sh                                                      # GPUs, RAM, disk, server log
-```
-
-The first run compiles Maya and downloads the model (118 GiB for 3.05 bpw). At 1 Gbit/s the download alone takes at
-least 17 minutes. If `nvcc` or the CUDA headers are missing, it also installs NVIDIA's `cuda-toolkit-12-8` in the
-container. Later runs skip finished steps.
-
-Provisioning runs detached on the instance. If SSH drops or you press Ctrl+C, run the same command again to re-attach.
-It only reports success after a real test completion.
-
-## Using it
+### 1. Get the repo
 
 ```bash
-export OPENAI_BASE_URL=http://127.0.0.1:18300/v1 OPENAI_API_KEY=sk-local
-
-ANTHROPIC_BASE_URL=http://127.0.0.1:18300 ANTHROPIC_AUTH_TOKEN=sk-local \
-ANTHROPIC_MODEL=glm-5.3-flash-uncensored-3.05bpw \
-ANTHROPIC_SMALL_FAST_MODEL=glm-5.3-flash-uncensored-3.05bpw claude
+git clone https://github.com/nemke82/vast-serve.git
+cd vast-serve
 ```
+
+### 2. Make an SSH key for vast.ai
+
+The machine belongs to someone else, so use a separate key, not one that opens your own servers. This one has no
+passphrase, so the tunnel can reconnect by itself. Never share the private key (the file without `.pub`).
+
+```bash
+ssh-keygen -t ed25519 -N "" -C "vast-serve" -f ~/.ssh/id_ed25519_vast
+export VAST_SSH_KEY=~/.ssh/id_ed25519_vast    # set this in every terminal where you use vast-serve
+```
+
+### 3. Install the vast CLI (recommended)
+
+The CLI can add SSH keys, look up the instance's address, and pause or destroy it. You can do all of this on the
+vast.ai website instead.
+
+```bash
+uv tool install vastai      # or: pipx install vastai
+vastai set api-key          # paste your key at the hidden prompt
+vastai show instances       # lists your instances and their IDs
+```
+
+Create the API key on the Keys page of the vast.ai console. Don't put it on the command line, because it would be saved
+in your shell history. Run `set api-key` in a normal interactive terminal.
+
+### 4. Add the public key
+
+**Before you rent:** add it to your account. Account keys only reach instances created **afterwards**.
+
+```bash
+vastai create ssh-key ~/.ssh/id_ed25519_vast.pub
+```
+
+**If the instance already exists:** attach the key to it. Replace `1234567` with your instance ID.
+
+```bash
+vastai attach ssh 1234567 ~/.ssh/id_ed25519_vast.pub
+```
+
+Without the CLI, click the **key icon** on the instance's card and paste the output of
+`cat ~/.ssh/id_ed25519_vast.pub`.
+
+### 5. Rent the instance and find its SSH address
+
+Rent it on vast.ai using [the settings above](#renting-the-instance). vast-serve never rents anything for you.
+**Billing starts when you rent.** Then get the address in one of these ways:
+
+- **Instance ID:** with the CLI set up, pass `--instance 1234567` and vast-serve looks up the address.
+- **Connect button:** copy the SSH command shown on the Instances page.
+- **Open Ports list:** find the line ending in `→ 22/tcp`. For example, `203.0.113.10:40199 → 22/tcp` means
+  `ssh -p 40199 root@203.0.113.10`. Don't use the "Machine Copy Port" or the ports for 8080 or 1111.
+
+Test the login. It should list all your GPUs:
+
+```bash
+ssh -i "$VAST_SSH_KEY" -o IdentitiesOnly=yes -p 40199 root@203.0.113.10 nvidia-smi -L
+```
+
+### 6. Check the hardware
+
+This uploads the vast-serve scripts but doesn't build or download anything.
+
+```bash
+./start.sh --list
+./start.sh glm53-305 --check --instance 1234567
+# without the CLI:
+./start.sh glm53-305 --check --ssh 'ssh -p 40199 root@203.0.113.10'
+```
+
+The address is remembered, so later commands don't need it. If you use `--ssh` and also want `./stop.sh --pause` or
+`--destroy` later, add `--instance 1234567` to the same command to save the ID (this needs the CLI only when you stop).
+If the check warns about RAM, pick a smaller profile.
+
+### 7. Install, serve and connect
+
+```bash
+./start.sh glm53-305 --bg
+```
+
+This one command checks the hardware, installs missing build tools, builds Maya, downloads and packs the model, starts
+the server, runs a test completion and opens the tunnel. GGUF profiles skip the build and use prebuilt llama.cpp.
+
+The first run downloads 118 GiB for 3.05 bpw, which takes at least 17 minutes at 1 Gbit/s, plus the build. If `nvcc` or
+the CUDA headers are missing, it also installs NVIDIA's `cuda-toolkit-12-8` in the container. Later runs skip finished
+steps. The work runs detached on the instance: if SSH drops or you press Ctrl+C, run the same command to re-attach.
+
+### 8. Test it
+
+```bash
+curl -s -m 10 http://127.0.0.1:18300/v1/models       # shows the model name
+curl -s -m 300 http://127.0.0.1:18300/v1/chat/completions \
+  -H 'Content-Type: application/json' -H 'Authorization: Bearer sk-local' \
+  -d '{"model":"glm-5.3-flash-uncensored-3.05bpw","messages":[{"role":"user","content":"Hello"}]}'
+./status.sh                                          # GPUs, RAM, disk, server log
+```
+
+You can also chat in the browser at `http://127.0.0.1:18300/`. If the tunnel closes, run `./tunnel.sh --bg`.
+When you're done, see [Stopping](#stopping-what-still-bills). **`./stop.sh` alone doesn't stop billing.**
+
+## Connecting Claude Code, Codex and other tools
+
+| | |
+|---|---|
+| OpenAI base URL | `http://127.0.0.1:18300/v1` (Chat Completions and Responses) |
+| Anthropic base URL | `http://127.0.0.1:18300` (**without** `/v1`) |
+| API key | any text, e.g. `sk-local` (never a real key) |
+| Model | the profile's `MODEL_NAME`, also shown by `/v1/models` |
+| Context | the profile's `CTX` or your `--ctx`: 131072 for `glm53-*`, 65536 for the bundled GGUF profiles |
+
+The examples use `glm53-305`. **For another profile, change both the model name and the context size.** If you use a
+different `--port`, change the URL as well. Your tool runs on your machine, and the tunnel must be open.
+
+**Before you use a coding agent:**
+
+- It runs commands and edits files **on your machine**. These models have no refusal behaviour, so keep approval prompts
+  and sandboxing on.
+- Everything it reads, including your files and command output, goes to the rented machine.
+  See [Privacy](#privacy-and-responsible-use).
+- Use at least 64K of context, and preferably 128K. Agents send long instructions and tool definitions before your
+  first message, so the first reply can be slow.
+
+### Claude Code
+
+```bash
+env -u ANTHROPIC_API_KEY \
+  ANTHROPIC_BASE_URL=http://127.0.0.1:18300 \
+  ANTHROPIC_AUTH_TOKEN=sk-local \
+  ANTHROPIC_MODEL=glm-5.3-flash-uncensored-3.05bpw \
+  ANTHROPIC_DEFAULT_HAIKU_MODEL=glm-5.3-flash-uncensored-3.05bpw \
+  ANTHROPIC_DEFAULT_SONNET_MODEL=glm-5.3-flash-uncensored-3.05bpw \
+  ANTHROPIC_DEFAULT_OPUS_MODEL=glm-5.3-flash-uncensored-3.05bpw \
+  CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072 \
+  CLAUDE_CODE_ATTRIBUTION_HEADER=0 \
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+  API_TIMEOUT_MS=1800000 \
+  claude
+```
+
+These settings only apply to that run. Plain `claude` still uses your normal account. To reuse them, save the command as
+a script or shell function. Don't `export` the variables in `.bashrc` or `.zshrc`, or every session will use this server.
+
+- `env -u ANTHROPIC_API_KEY` keeps a real API key from being sent to the rented machine. Also check that
+  `~/.claude/settings.json` doesn't set a key, a base URL or an `apiKeyHelper`.
+- The `HAIKU`, `SONNET` and `OPUS` variables send background tasks and model aliases to the same model.
+  `ANTHROPIC_DEFAULT_HAIKU_MODEL` replaces the deprecated `ANTHROPIC_SMALL_FAST_MODEL`.
+- `CLAUDE_CODE_MAX_CONTEXT_TOKENS` gives Claude Code the real context size, because it doesn't know this model. It must
+  match the server.
+- `CLAUDE_CODE_ATTRIBUTION_HEADER=0` removes a block at the start of the system prompt that includes a prompt
+  fingerprint. `API_TIMEOUT_MS` allows up to 30 minutes for a response to start.
+
+### Codex CLI
+
+Codex only supports the **Responses API**. Older guides use `wire_api = "chat"`, which Codex has removed. Both engines
+here support Responses. With Codex 0.134 or newer, create `~/.codex/vast.config.toml`:
+
+```toml
+model = "glm-5.3-flash-uncensored-3.05bpw"
+model_provider = "vast"
+model_context_window = 131072
+model_auto_compact_token_limit = 110000    # below the context. For 65536, try 50000
+
+[model_providers.vast]
+name = "vast-serve"
+base_url = "http://127.0.0.1:18300/v1"
+wire_api = "responses"
+stream_idle_timeout_ms = 1800000
+```
+
+```bash
+codex --profile vast                              # interactive
+codex exec --profile vast "Explain this project"  # one task
+```
+
+Plain `codex` still uses your normal settings. This provider needs no API key. Codex warns that it has no metadata for
+the model and uses fallback values; you can still use it. Hosted tools such as web search don't run on this server.
+
+### OpenCode
+
+For OpenCode 1.x, add this to `opencode.json` in your project. OpenCode 2 uses different field names, so check its
+[provider docs](https://opencode.ai/docs/providers/).
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "vast/glm-5.3-flash-uncensored-3.05bpw",
+  "small_model": "vast/glm-5.3-flash-uncensored-3.05bpw",
+  "provider": {
+    "vast": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "vast-serve",
+      "options": { "baseURL": "http://127.0.0.1:18300/v1", "apiKey": "sk-local" },
+      "models": {
+        "glm-5.3-flash-uncensored-3.05bpw": {
+          "limit": { "context": 131072, "output": 16384 }
+        }
+      }
+    }
+  }
+}
+```
+
+### Aider
+
+```bash
+OPENAI_API_BASE=http://127.0.0.1:18300/v1 OPENAI_API_KEY=sk-local \
+  aider --model openai/glm-5.3-flash-uncensored-3.05bpw
+```
+
+The `openai/` prefix tells Aider which API to use. It isn't part of the model's name.
+
+### Any other tool
+
+In an OpenAI-compatible tool, choose "OpenAI-compatible" or "custom" as the provider and use the values from the table
+above. Many tools and SDKs also read environment variables. The base URL is usually one of these two:
+
+```bash
+export OPENAI_BASE_URL=http://127.0.0.1:18300/v1    # OpenAI SDKs
+export OPENAI_API_BASE=http://127.0.0.1:18300/v1    # Aider and some others
+export OPENAI_API_KEY=sk-local
+```
+
+Use a separate terminal so these don't affect your other tools. For an Anthropic-compatible tool, use the base URL
+without `/v1`. A tool that runs in Docker can't reach the host through its own `127.0.0.1`. On Linux, you can run the
+container with `--network host`.
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:18300/v1", api_key="sk-local")
+reply = client.chat.completions.create(
+    model="glm-5.3-flash-uncensored-3.05bpw",
+    messages=[{"role": "user", "content": "Hello"}],
+)
+print(reply.choices[0].message.content)
+```
+
+### What has been tested
+
+Claude Code 2.1.332 and Codex 0.172.0 each got a text reply from Maya v1.1.86's real API server, running with its **mock
+engine** and a mock model name. Tool calls, real models and llama.cpp haven't been tested with them. The OpenCode and
+Aider examples haven't been run.
+
+### Client problems
+
+| symptom | what to do |
+|---|---|
+| connection refused | The tunnel is closed: `./tunnel.sh --bg`. Then check the server with `./status.sh`. |
+| 404 | Check the base URL: with `/v1` for OpenAI tools, without it for Claude Code. |
+| Claude Code: "model isn't recognized" | Expected. Set `CLAUDE_CODE_MAX_CONTEXT_TOKENS` to the server's context. |
+| "Prompt is too long" or "ran out of room" | Make the tool's context setting match the server, compact the conversation, or turn off unused MCP servers. |
+| Codex: `wire_api = "chat"` is no longer supported | Use `wire_api = "responses"`. |
+| timeouts on long prompts | Raise the tool's timeout, and look for disk reads (see "Why RAM matters"). |
+| poor tool calls or loops | Try `glm53-305` or `glm53-405`, and give the agent smaller tasks. |
+
+## Commands
 
 | command | what it does |
 |---|---|
@@ -99,7 +346,6 @@ stored in `~/.local/state/vast-serve`, not in the repo.
 `--pause` and `--destroy` need the vast CLI and the instance ID. You can also do both on the vast.ai website.
 
 ```bash
-uv tool install vastai && vastai set api-key <KEY>
 ./stop.sh --destroy --instance 1234567
 ```
 
@@ -127,6 +373,8 @@ These differ from colab-serve's single-GPU settings. They are based on the sourc
   `k8v4` it uses FP16, which takes about twice the memory.
 - **All GPUs are listed in the config,** so Maya adds `--layer-split auto` and balances the layers itself.
 - **No `--spec-min-p`, CPU lane or PCIe share.** Those were tuned for one GPU. Maya has its own multi-GPU defaults.
+- **`fit_max_tokens` is on.** Otherwise, Maya rejects any request where the prompt plus `max_tokens` exceeds the
+  context. Claude Code can ask for 32,000 output tokens, so at 128K it would fail at about 99K prompt tokens.
 - **A cap on pinned RAM in containers.** Maya sizes its RAM pool from the host's free memory and doesn't look at the
   container's limit, so it could be OOM-killed. If a limit applies, vast-serve sets `MAYA_GLM_RAM_GB` to what the
   container can use minus 16 GB. If a CPU quota applies, it also sets `MAYA_GLM_CPU_LANE`.
@@ -154,7 +402,7 @@ MIN_VRAM_GB=24                  # total across all GPUs
 
 | symptom | what to do |
 |---|---|
-| `SSH failed` | Is the instance running? Is your key on *this instance*? Try `VAST_SSH_KEY`. If you get a host key error because the instance was replaced at the same address, delete `~/.local/state/vast-serve/default.known_hosts`. |
+| `SSH failed` or `Permission denied (publickey)` | Is the instance running? Are you using the port mapped to `22/tcp`? Is your key on *this instance*? Try `VAST_SSH_KEY`. If you get a host key error because the instance was replaced at the same address, delete `~/.local/state/vast-serve/default.known_hosts`. |
 | `VRAM + RAM is ... wants about ...` | Use a smaller profile or rent a host with more RAM. |
 | `the Maya build failed` | Read `/workspace/vast-serve/run/build.log`. "unsupported GNU version" means g++ is too new for that CUDA version. |
 | `the job ended without a result` | Usually an OOM kill or a restart of the instance. Run the same command again. |

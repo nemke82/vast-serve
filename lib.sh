@@ -46,7 +46,7 @@ vast_cli() { command -v "${VASTAI_BIN:-vastai}" >/dev/null 2>&1; }
 
 # SSH address of an instance, always fresh: `vastai ssh-url` caches direct ports, which change on restart.
 resolve_instance() {
-  vast_cli || die "--instance needs the vast CLI: uv tool install vastai && vastai set api-key <KEY>"
+  vast_cli || die "--instance needs the vast CLI: uv tool install vastai && vastai set api-key"
   local json url
   json="$("${VASTAI_BIN:-vastai}" show instance "$INSTANCE" --raw)" || die "vastai show instance $INSTANCE failed"
   url="$(python3 -I -c '

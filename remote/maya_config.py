@@ -36,6 +36,10 @@ def build(e):
         "lib_dirs": [d for d in e["LIB_DIRS"].split(":") if d],
         "host": "127.0.0.1",
         "port": int(e["PORT"]),
+        # Maya rejects a request when prompt + max_tokens exceeds the context. Coding agents ask for tens of
+        # thousands of output tokens, so they would fail long before the context is full. This shortens
+        # max_tokens to what is left instead.
+        "fit_max_tokens": True,
         "env": env,
     }
 
