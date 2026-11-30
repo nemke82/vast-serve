@@ -10,8 +10,8 @@ It was designed for **4× RTX 3090** running **GLM-5.3-Flash 321B** (EXL3, [Proj
 DFlash2 drafting). GGUF models run on llama.cpp.
 
 > **Status:** `glm53-305` was built, loaded and used on a real 4× RTX 3090 vast.ai instance
-> ([results](#measured-results)). The other profiles, and stopping or destroying a real instance with `stop.sh`,
-> haven't been tested yet.
+> ([results](#measured-results)). `./stop.sh` stopped that instance and vast.ai confirmed it. `./stop.sh --destroy`,
+> resuming a stopped instance and the other profiles haven't been tested on a real instance yet.
 
 ## Contents
 
@@ -72,6 +72,7 @@ runs at temperature 0, measured through the SSH tunnel with short test prompts, 
 | 8,625-token prompt, then 200 tokens | first token after 7.8 s (about 1,100 prompt tokens/s), then 67 tokens/s |
 | VRAM used | about 23.5 of 24 GiB on each card |
 | model load / download | 65 s / 19 min at about 109 MiB/s |
+| `./stop.sh` until `CONFIRMED` | 40 s |
 
 Prompts near the 128K limit haven't been tested. Maya loaded without an error even though the container's `memlock`
 limit stayed at 8 MiB, so that warning alone doesn't mean the host won't work.
