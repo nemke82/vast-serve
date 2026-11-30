@@ -80,13 +80,13 @@ export VAST_SSH_KEY=~/.ssh/id_ed25519_vast    # set this in every terminal where
 
 ### 3. Install the vast CLI (recommended)
 
-The CLI can add SSH keys, look up the instance's address, and pause or destroy it. You can do all of this on the
-vast.ai website instead.
+**`./stop.sh` needs the CLI, logged in, to stop or destroy the instance.** The CLI can also add SSH keys and look up the
+instance's address. Without it, do these things on the vast.ai website.
 
 ```bash
 uv tool install vastai      # or: pipx install vastai
 vastai set api-key          # paste your key at the hidden prompt
-vastai show instances       # lists your instances and their IDs
+vastai show instances       # must list your instances, not "requires login"
 ```
 
 Create the API key on the Keys page of the vast.ai console. Don't put it on the command line, because it would be saved
@@ -136,8 +136,8 @@ This uploads the vast-serve scripts but doesn't build or download anything.
 ./start.sh glm53-305 --check --ssh 'ssh -p 40199 root@203.0.113.10'
 ```
 
-The address is remembered, so later commands don't need it. If you use `--ssh` and also want `./stop.sh --pause` or
-`--destroy` later, add `--instance 1234567` to the same command to save the ID (this needs the CLI only when you stop).
+The address is remembered, so later commands don't need it. If you use `--ssh`, **add `--instance 1234567` to the
+same command** to save the ID. `./stop.sh` needs it (and the logged-in CLI) to stop the instance.
 If the check warns about RAM, pick a smaller profile.
 
 ### 7. Install, serve and connect
@@ -164,7 +164,8 @@ curl -s -m 300 http://127.0.0.1:18300/v1/chat/completions \
 ```
 
 You can also chat in the browser at `http://127.0.0.1:18300/`. If the tunnel closes, run `./tunnel.sh --bg`.
-When you're done, see [Stopping](#stopping-what-still-bills). **`./stop.sh` alone doesn't stop billing.**
+When you're done, run `./stop.sh` to stop the instance (the disk still bills), or `./stop.sh --destroy` to delete it
+and end all its billing. See [Stopping](#stopping-what-still-bills).
 
 ## Connecting Claude Code, Codex and other tools
 
@@ -401,28 +402,53 @@ Aider examples haven't been run.
 | `./start.sh <profile> --check` | check the hardware against a profile |
 | `./tunnel.sh [--port N] [--bg]` | reopen the tunnel without touching the server |
 | `./status.sh` | state of the instance and server |
-| `./stop.sh ...` | see below |
+| `./stop.sh` | stop the instance on vast.ai (the disk still bills) |
+| `./stop.sh --destroy` | delete the instance and end all its billing |
 
 Use `--name NAME` with any command to work with several instances (give each its own `--port`). Connection details are
 stored in `~/.local/state/vast-serve`, not in the repo.
 
 ## Stopping: what still bills
 
-| command | model | GPU billing | disk billing | files |
+| command | instance | GPU billing | disk billing | files |
 |---|---|---|---|---|
-| `./stop.sh --tunnel` | stays loaded | **yes** | **yes** | kept |
-| `./stop.sh` | unloaded | **yes** | **yes** | kept |
-| `./stop.sh --pause` | unloaded | no | **yes** | kept, but someone else may rent the GPUs |
-| `./stop.sh --destroy` | gone | no | no | **deleted**, asks first |
+| **`./stop.sh`** (same as `--pause`) | stopped | ends | **continues** | kept, but someone else can rent the GPUs |
+| **`./stop.sh --destroy`** | deleted | ends | ends | **deleted**, asks first |
+| `./stop.sh --unload` | running, model unloaded | **continues** | **continues** | kept |
+| `./stop.sh --tunnel` | running, model loaded | **continues** | **continues** | kept |
 
-`--pause` and `--destroy` need the vast CLI and the instance ID. You can also do both on the vast.ai website.
+- **Back soon?** `./stop.sh` keeps the build and the downloaded model.
+- **Done for a while?** `./stop.sh --destroy` ends all of the instance's billing. Next time, rent a new instance and start
+  fresh. This is the closest match to colab-serve's `stop.sh`. Volumes you rented separately bill on their own.
+
+Stopping and destroying need the vast CLI, **logged in** (`vastai set api-key`), and the instance ID. The ID is saved if
+you used `--instance` with `start.sh`. Otherwise, add it: `./stop.sh --instance 1234567`.
+
+**Look for `CONFIRMED` at the end.** The vast CLI can exit 0 when a request fails, so `stop.sh` only reports success (and
+exits 0) once vast.ai's own instance list shows the instance as stopped or gone. If it can't confirm that, it prints
+`MAY STILL BE BILLING` and exits with an error. Then check <https://console.vast.ai/instances/>.
+
+Don't stop or destroy the instance during an install: that interrupts it. After a stop, the next run skips finished
+steps and resumes the download.
+
+**Resume after `./stop.sh`**, if the GPUs are still free:
 
 ```bash
-./stop.sh --destroy --instance 1234567
+vastai start instance 1234567
+vastai show instances              # wait until it is running
+./start.sh glm53-305 --bg          # looks up the new SSH port and skips finished steps
 ```
 
-Always check the instance list printed at the end. After `--pause`, start the instance on vast.ai again and run
-`./start.sh <profile>`. Its SSH port may have changed: pass a new `--ssh '...'`, or use `--instance ID` to look it up.
+If someone else has rented the GPUs, the instance can't start until they're free. Its disk keeps billing until then.
+You can wait, or destroy it and rent another one.
+
+**Start fresh after `./stop.sh --destroy`.** The old address is forgotten, so pass the new one. Your SSH key must be on
+your account ([step 4](#4-add-the-public-key)) before you rent:
+
+```bash
+./start.sh glm53-305 --check --instance NEW_ID --ssh 'ssh -p PORT root@HOST'
+./start.sh glm53-305 --bg
+```
 
 ## How it works
 

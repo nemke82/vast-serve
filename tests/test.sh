@@ -68,15 +68,60 @@ is "follow resumes"    "$(bash "$T/root/remote/follow.sh" 2 | xargs)" "two @@RC=
 rm -f "$T/root/run/rc"
 is "lost job noticed"  "$(bash "$T/root/remote/follow.sh" 3 | tail -n 1)" "@@RC=44"
 
-# stop.sh must not act, or claim to, without the CLI and a confirmed ID.
-mkdir -p "$T/bin"; printf '#!/bin/sh\necho "$@" >> "%s/vast.calls"\n' "$T" > "$T/bin/vastai"; chmod +x "$T/bin/vastai"
-export VASTAI_BIN="$T/bin/vastai"
-echo nope | ./stop.sh --destroy --instance 42 >/dev/null 2>&1
-is "destroy needs confirmation" "$(grep -c destroy "$T/vast.calls")" 0
-echo 42 | ./stop.sh --destroy --instance 42 >/dev/null 2>&1
-is "destroy when confirmed" "$(grep -c 'destroy instance 42' "$T/vast.calls")" 1
-./stop.sh --pause >/dev/null 2>&1
-is "pause needs an ID" "$(grep -c '^stop' "$T/vast.calls")" 0
+# stop.sh: a fake vast CLI that always exits 0, like the real one. MODE sets how it behaves.
+mkdir -p "$T/bin" "$VAST_SERVE_STATE"
+cat > "$T/bin/vastai" <<'FAKE'
+#!/usr/bin/env bash
+D="$(dirname "$0")/.."; mode="$(cat "$D/mode")"
+case "$1 $2" in
+  "show instances")
+    case "$mode" in
+      loggedout) echo '{"error": true, "status_code": 403, "msg": "This action requires login."}' ;;
+      blind) [ -s "$D/vast.calls" ] && echo '{"error": true}' || cat "$D/list" ;;
+      *) cat "$D/list" ;;
+    esac ;;
+  "stop instance")
+    echo "stop $3" >> "$D/vast.calls"
+    [ "$mode" = ignored ] || echo '[{"id": 7, "actual_status": "running"}, {"id": 42, "actual_status": "exited"}]' > "$D/list" ;;
+  "destroy instance")
+    read -r a; [ "$a" = y ] || exit 0
+    echo "destroy $3" >> "$D/vast.calls"
+    other=7; [ "$3" = 7 ] && other=42
+    [ "$mode" = ignored ] || echo "[{\"id\": $other, \"actual_status\": \"running\"}]" > "$D/list" ;;
+esac
+exit 0
+FAKE
+chmod +x "$T/bin/vastai"
+export VASTAI_BIN="$T/bin/vastai" VAST_STOP_TIMEOUT=2 VAST_STOP_POLL=1
+BOTH='[{"id": 7, "actual_status": "running"}, {"id": 42, "actual_status": "running"}]'
+# stop MODE ANSWER ARGS... prints "<exit code> <calls> <confirmed?> <saved connection kept?>"
+stop() {
+  local mode="$1" answer="$2" out rc=0; shift 2
+  echo "$mode" > "$T/mode"; : > "$T/vast.calls"
+  echo "${LIST:-$BOTH}" > "$T/list"
+  printf 'SSH_USER=root\nSSH_HOST=192.0.2.1\nSSH_PORT=2222\nINSTANCE=42\n' > "$VAST_SERVE_STATE/st.conn"
+  out="$(echo "$answer" | ./stop.sh --name st "$@" 2>&1)" || rc=$?
+  echo "$rc $(paste -sd, "$T/vast.calls") $(grep -q 'CONFIRMED: instance' <<<"$out" && echo confirmed || echo no) $([ -f "$VAST_SERVE_STATE/st.conn" ] && echo kept || echo removed)" | tr -s ' '
+}
+is "stop by default"            "$(stop ok '')"                  "0 stop 42 confirmed kept"
+is "--pause is the same"        "$(stop ok '' --pause)"          "0 stop 42 confirmed kept"
+is "stop ignored by vast"       "$(stop ignored '')"             "1 stop 42 no kept"
+is "stop, list then unreadable" "$(stop blind '')"               "1 stop 42 no kept"
+is "stop when logged out"       "$(stop loggedout '')"           "1 no kept"
+is "stop an unknown ID"         "$(stop ok '' --instance 99)"    "1 no kept"
+is "already stopped"            "$(LIST='[{"id": 42, "actual_status": "exited"}]' stop ok '')" "0 confirmed kept"
+is "stop with an empty list"    "$(LIST='[]' stop ok '')"        "1 no kept"
+is "destroy not confirmed"      "$(stop ok y --destroy)"         "1 no kept"
+is "destroy confirmed"          "$(stop ok 42 --destroy)"        "0 destroy 42 confirmed removed"
+is "destroy --yes"              "$(stop ok '' --destroy --yes)"  "0 destroy 42 confirmed removed"
+is "destroy ignored by vast"    "$(stop ignored 42 --destroy)"   "1 destroy 42 no kept"
+is "destroy, list unreadable"   "$(stop blind 42 --destroy)"     "1 destroy 42 no kept"
+is "destroy keeps another box"  "$(stop ok 7 --destroy --instance 7 | cut -d' ' -f2-3,5-)" "destroy 7 kept"
+is "--tunnel calls nothing"     "$(stop ok '' --tunnel)"         "0 no kept"
+is "conflicting modes refused"  "$(stop ok 42 --tunnel --destroy)" "1 no kept"
+is "stop without the CLI"       "$(VASTAI_BIN=/nonexistent stop ok '')" "1 no kept"
+rm -f "$VAST_SERVE_STATE/st.conn"
+
 # The CLI is installed but not logged in (it prints an error as text and exits 0).
 printf '#!/bin/sh\necho "{\\"error\\": true}"; echo "login required"\n' > "$T/bin/vastai"
 printf '#!/bin/sh\necho "$*" >> "%s/ssh.calls"; exit 255\n' "$T" > "$T/bin/ssh"; chmod +x "$T/bin/ssh"

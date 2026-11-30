@@ -49,7 +49,9 @@ summary() {
 
   Codex, OpenCode, Aider and all Claude Code settings: see README.md
 
-  The instance BILLS until you stop or destroy it:  $SCRIPT_DIR/stop.sh --help
+  The instance BILLS until you stop or destroy it:
+    $SCRIPT_DIR/stop.sh             stop it: files kept, DISK STILL BILLS
+    $SCRIPT_DIR/stop.sh --destroy   delete it and all its files, all its billing ends
 TXT
 }
 
