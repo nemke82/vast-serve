@@ -9,8 +9,9 @@ builds the engine, downloads the model and tunnels the server to `http://127.0.0
 It was designed for **4× RTX 3090** running **GLM-5.3-Flash 321B** (EXL3, [Project Maya](https://github.com/mw00/project-maya),
 DFlash2 drafting). GGUF models run on llama.cpp.
 
-> **Status:** on a real 4× RTX 3090 vast.ai instance, the hardware check and the Maya build (CUDA 13.0, sm_86) have
-> worked. Loading the model and its speed **haven't been confirmed yet**.
+> **Status:** `glm53-305` was built, loaded and used on a real 4× RTX 3090 vast.ai instance
+> ([results](#measured-results)). The other profiles, and stopping or destroying a real instance with `stop.sh`,
+> haven't been tested yet.
 
 ## Contents
 
@@ -57,6 +58,23 @@ use, not the RAM of the whole host. `./start.sh --check` shows it.
 
 For reference, Maya's README lists a user's 4× RTX 3090 at 86.5 tok/s (Maya-M quant with DFlash2, 256K context). That's
 a different quant and host, so expect different numbers.
+
+### Measured results
+
+`glm53-305` (3.05 bpw, DFlash2, 128K context setting, one request at a time) on 4× RTX 3090 (PCIe 4.0 x16), a
+Threadripper PRO 5965WX and about 120 GiB of usable container RAM. Maya v1.1.86, CUDA 13.0, driver 580. These are single
+runs at temperature 0, measured through the SSH tunnel with short test prompts, so your results will vary.
+
+| test | result |
+|---|---|
+| writing code (2 runs, 700 tokens each) | 73 and 78 tokens/s |
+| writing prose (600 tokens) | 70 tokens/s |
+| 8,625-token prompt, then 200 tokens | first token after 7.8 s (about 1,100 prompt tokens/s), then 67 tokens/s |
+| VRAM used | about 23.5 of 24 GiB on each card |
+| model load / download | 65 s / 19 min at about 109 MiB/s |
+
+Prompts near the 128K limit haven't been tested. Maya loaded without an error even though the container's `memlock`
+limit stayed at 8 MiB, so that warning alone doesn't mean the host won't work.
 
 ## Setup, step by step
 
@@ -431,9 +449,11 @@ print(reply.choices[0].message.content)
 
 ### What has been tested
 
-Claude Code 2.1.332 and Codex 0.172.0 each got a text reply from Maya v1.1.86's real API server, running with its **mock
-engine** and a mock model name. Tool calls, real models and llama.cpp haven't been tested with them. The OpenCode and
-Aider examples haven't been run.
+With the real `glm53-305` model on 4× RTX 3090, **Claude Code 2.1.332 and Codex 0.172.0** each created a Python file, ran
+it and reported the correct output. Claude Code took 20 s and Codex 43 s. Codex first tried an `apply_patch` command that
+wasn't available, then wrote the file with a shell command. A direct Chat Completions tool call also worked. These were
+short tasks: long coding sessions haven't been tested. Neither have these tools with llama.cpp, or the OpenCode and Aider
+examples.
 
 ### Client problems
 
