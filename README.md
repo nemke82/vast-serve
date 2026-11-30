@@ -9,14 +9,15 @@ builds the engine, downloads the model and tunnels the server to `http://127.0.0
 It was designed for **4× RTX 3090** running **GLM-5.3-Flash 321B** (EXL3, [Project Maya](https://github.com/mw00/project-maya),
 DFlash2 drafting). GGUF models run on llama.cpp.
 
-> **Status:** the scripts pass offline tests and a simulated end-to-end run. They have **not yet been run on a real
-> vast.ai instance**.
+> **Status:** on a real 4× RTX 3090 vast.ai instance, the hardware check and the Maya build (CUDA 13.0, sm_86) have
+> worked. Loading the model and its speed **haven't been confirmed yet**.
 
 ## Contents
 
 - [Renting the instance](#renting-the-instance)
 - [Setup, step by step](#setup-step-by-step)
 - [Connecting Claude Code, Codex and other tools](#connecting-claude-code-codex-and-other-tools)
+  - [Test the model in a fresh Claude Code](#test-the-model-in-a-fresh-claude-code)
 - [Commands](#commands)
 - [Stopping: what still bills](#stopping-what-still-bills)
 - [How it works](#how-it-works)
@@ -201,12 +202,15 @@ env -u ANTHROPIC_API_KEY \
   CLAUDE_CODE_ATTRIBUTION_HEADER=0 \
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
   API_TIMEOUT_MS=1800000 \
-  claude
+  claude --permission-mode manual
 ```
 
 These settings only apply to that run. Plain `claude` still uses your normal account. To reuse them, save the command as
 a script or shell function. Don't `export` the variables in `.bashrc` or `.zshrc`, or every session will use this server.
 
+- `--permission-mode manual` makes Claude Code ask before it edits files or runs commands that need approval. New
+  installs can start in **auto mode**, which approves low-risk actions by itself. With this server, those safety checks
+  may be done by the same uncensored model. Keep the status line on "manual mode" (Shift+Tab changes it).
 - `env -u ANTHROPIC_API_KEY` keeps a real API key from being sent to the rented machine. Also check that
   `~/.claude/settings.json` doesn't set a key, a base URL or an `apiKeyHelper`.
 - The `HAIKU`, `SONNET` and `OPUS` variables send background tasks and model aliases to the same model.
@@ -215,6 +219,74 @@ a script or shell function. Don't `export` the variables in `.bashrc` or `.zshrc
   match the server.
 - `CLAUDE_CODE_ATTRIBUTION_HEADER=0` removes a block at the start of the system prompt that includes a prompt
   fingerprint. `API_TIMEOUT_MS` allows up to 30 minutes for a response to start.
+
+### Test the model in a fresh Claude Code
+
+This starts Claude Code with its own empty config folder and an empty test folder. Your usual login, memory, plugins,
+MCP servers and user settings aren't loaded, and your normal `claude` isn't changed.
+
+**1. Make sure the model is running and the tunnel is open:**
+
+```bash
+cd ~/vast-serve                               # wherever you cloned it
+export VAST_SSH_KEY=~/.ssh/id_ed25519_vast
+./start.sh glm53-305 --bg                     # the first run also installs everything
+curl -s -m 10 http://127.0.0.1:18300/v1/models
+```
+
+If the model is already loaded, `start.sh` doesn't reload it. If only the tunnel is closed, run `./tunnel.sh --bg`.
+
+**2. Add this function to `~/.bashrc` or `~/.zshrc`**, then open a new terminal. It only sets the variables for
+`vast-claude`, so plain `claude` still uses your normal account.
+
+```bash
+vast-claude() {
+  local model="${VAST_MODEL:-glm-5.3-flash-uncensored-3.05bpw}"
+  env -u ANTHROPIC_API_KEY \
+    CLAUDE_CONFIG_DIR="$HOME/.claude-vast" \
+    ANTHROPIC_BASE_URL="http://127.0.0.1:${VAST_PORT:-18300}" \
+    ANTHROPIC_AUTH_TOKEN=sk-local \
+    ANTHROPIC_MODEL="$model" \
+    ANTHROPIC_DEFAULT_HAIKU_MODEL="$model" \
+    ANTHROPIC_DEFAULT_SONNET_MODEL="$model" \
+    ANTHROPIC_DEFAULT_OPUS_MODEL="$model" \
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS="${VAST_CTX:-131072}" \
+    CLAUDE_CODE_ATTRIBUTION_HEADER=0 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    API_TIMEOUT_MS=1800000 \
+    claude --permission-mode manual "$@"
+}
+```
+
+**3. Start it in an empty folder:**
+
+```bash
+mkdir -p ~/vast-test && cd ~/vast-test
+vast-claude                        # interactive
+vast-claude -p "Reply with PONG"   # or one quick question
+```
+
+The first interactive start asks for a theme, shows security notes, then asks whether you trust the folder.
+**"No, exit" is selected by default, so choose "Yes, I trust this folder"**. Pressing Enter right away closes Claude Code.
+Check that the status line says **"manual mode on"**. It shouldn't ask you to log in. If it does, exit and check that you started it with `vast-claude`.
+
+**4. Try these prompts**, and read each approval before you accept it:
+
+1. `Reply with PONG` tests the connection.
+2. `Create hello.py that prints the first 10 prime numbers, run it and show me the output` tests tool calls. Check that
+   `hello.py` really exists.
+3. `Add a test for hello.py and run it` tests a task with several steps.
+
+Run `./status.sh` in the repo from another terminal to watch the GPUs.
+
+- **Another profile:** set its model name and context, for example
+  `VAST_MODEL=glm-4.5-air-abliterated VAST_CTX=65536 vast-claude`. For another port, set `VAST_PORT`.
+- **Start over:** exit Claude Code and run `rm -rf ~/.claude-vast`. This only deletes the test setup and its chat history.
+- **Not fully isolated:** Claude Code can still load `CLAUDE.md` files and project settings from the current folder and
+  the folders above it, plus any settings managed by your organization. It also has the same access to your files as
+  you do. The separate config folder is **not a sandbox**.
+
+When you're done, see [Stopping](#stopping-what-still-bills). Exiting Claude Code doesn't stop billing.
 
 ### Codex CLI
 

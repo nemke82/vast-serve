@@ -77,5 +77,18 @@ echo 42 | ./stop.sh --destroy --instance 42 >/dev/null 2>&1
 is "destroy when confirmed" "$(grep -c 'destroy instance 42' "$T/vast.calls")" 1
 ./stop.sh --pause >/dev/null 2>&1
 is "pause needs an ID" "$(grep -c '^stop' "$T/vast.calls")" 0
+# The CLI is installed but not logged in (it prints an error as text and exits 0).
+printf '#!/bin/sh\necho "{\\"error\\": true}"; echo "login required"\n' > "$T/bin/vastai"
+printf '#!/bin/sh\necho "$*" >> "%s/ssh.calls"; exit 255\n' "$T" > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
+printf 'SSH_USER=root\nSSH_HOST=192.0.2.1\nSSH_PORT=2222\nINSTANCE=42\n' > "$VAST_SERVE_STATE/saved.conn"
+PATH="$T/bin:$PATH" ./start.sh glm53-305 --name saved >/dev/null 2>&1
+is "failed lookup uses saved address" "$(grep -c -- '-p 2222 .*root@192.0.2.1' "$T/ssh.calls")" 1
+: > "$T/ssh.calls"
+PATH="$T/bin:$PATH" ./start.sh glm53-305 --name saved --instance 43 >/dev/null 2>&1
+is "explicit failed lookup stops" "$(wc -l < "$T/ssh.calls" | tr -d ' ')" 0
+printf '#!/bin/sh\necho "{\\"public_ipaddr\\":\\"192.0.2.9\\",\\"ports\\":{\\"22/tcp\\":[{\\"HostPort\\":\\"4444\\"}]}}"\n' > "$T/bin/vastai"
+PATH="$T/bin:$PATH" ./start.sh glm53-305 --name saved >/dev/null 2>&1
+is "good lookup updates address" "$(grep -c -- '-p 4444 .*root@192.0.2.9' "$T/ssh.calls")" 1
+
 echo; [ "$fail" = 0 ] && echo "all $n passed"
 exit "$fail"

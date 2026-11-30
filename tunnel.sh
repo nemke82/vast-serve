@@ -45,7 +45,7 @@ summary() {
 
   env -u ANTHROPIC_API_KEY ANTHROPIC_BASE_URL=http://127.0.0.1:${LOCAL_PORT} ANTHROPIC_AUTH_TOKEN=sk-local \\
   ANTHROPIC_MODEL=$MODEL_NAME ANTHROPIC_DEFAULT_HAIKU_MODEL=$MODEL_NAME \\
-  CLAUDE_CODE_MAX_CONTEXT_TOKENS=$MODEL_CTX claude
+  CLAUDE_CODE_MAX_CONTEXT_TOKENS=$MODEL_CTX claude --permission-mode manual
 
   Codex, OpenCode, Aider and all Claude Code settings: see README.md
 

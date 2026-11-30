@@ -72,7 +72,11 @@ else
   [ -n "$OV_INSTANCE" ] && INSTANCE="$OV_INSTANCE"
   if [ -n "$INSTANCE" ]; then
     [[ "$INSTANCE" =~ ^[0-9]+$ ]] || die "--instance takes a numeric ID"
-    if [ -n "$OV_INSTANCE" ] || vast_cli; then resolve_instance; fi
+    if [ -n "$OV_INSTANCE" ]; then
+      resolve_instance || exit 1
+    elif vast_cli && ! resolve_instance; then
+      echo "[start] using the saved address instead: $SSH_USER@$SSH_HOST:$SSH_PORT" >&2
+    fi
   fi
 fi
 [[ -z "$INSTANCE" || "$INSTANCE" =~ ^[0-9]+$ ]] || die "--instance takes a numeric ID"

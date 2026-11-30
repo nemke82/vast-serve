@@ -45,10 +45,16 @@ parse_ssh() {
 vast_cli() { command -v "${VASTAI_BIN:-vastai}" >/dev/null 2>&1; }
 
 # SSH address of an instance, always fresh: `vastai ssh-url` caches direct ports, which change on restart.
+# Returns non-zero (after saying why) and leaves the current address alone when the lookup fails.
 resolve_instance() {
+  local url
+  url="$(lookup_instance)" || return 1
+  parse_ssh "$url"
+}
+
+lookup_instance() (   # a subshell: die only ends the lookup
   vast_cli || die "--instance needs the vast CLI: uv tool install vastai && vastai set api-key"
-  local json url
-  json="$("${VASTAI_BIN:-vastai}" show instance "$INSTANCE" --raw)" || die "vastai show instance $INSTANCE failed"
+  json="$("${VASTAI_BIN:-vastai}" show instance "$INSTANCE" --raw)" || die "vastai show instance $INSTANCE failed (logged in? vastai set api-key)"
   url="$(python3 -I -c '
 import json, sys
 d = json.load(sys.stdin)
@@ -60,9 +66,9 @@ elif d.get("ssh_host") and d.get("ssh_port"):
     print("root@%s:%d" % (d["ssh_host"], int(d["ssh_port"]) + ("jupyter" in (d.get("image_runtype") or ""))))
 else:
     sys.exit("no SSH address yet (status: %s)" % d.get("actual_status"))
-' <<<"$json")" || die "could not get an SSH address for instance $INSTANCE"
-  parse_ssh "$url" || exit 1
-}
+' <<<"$json" 2>/dev/null)" || die "could not get an SSH address for instance $INSTANCE (logged in? vastai set api-key)"
+  echo "$url"
+)
 
 load_conn() {
   # shellcheck disable=SC1090
