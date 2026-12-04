@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vast-serve: run a 321B model on rented vast.ai GPUs</title>
+<meta name="description" content="vast-serve sets up a rented vast.ai GPU instance, serves GLM-5.3-Flash 321B or another open-weight model, and connects it to 127.0.0.1 for Claude Code, Codex and OpenAI-compatible tools. stop.sh confirms the stop with vast.ai.">
+<meta property="og:title" content="vast-serve: a 321B model on GPUs you rent">
+<meta property="og:description" content="70-78 tokens/s for GLM-5.3-Flash 321B on 4x RTX 3090 from vast.ai, as a private OpenAI- and Anthropic-compatible endpoint on localhost.">
+<meta property="og:image" content="https://nemke82.github.io/vast-serve/assets/vast-serve.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #17181b; --muted: #5d626b; --line: #e3e1dc; --card: #ffffff; --code: #f1efea;
+    --accent: #3f7a00; --accent-strong: #6aa800; --ok: #1f8a4c; --term: #14161a; --term-fg: #e9ecf1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d0e11; --fg: #eef0f3; --muted: #9aa0aa; --line: #262a31; --card: #14161a; --code: #1b1e23;
+      --accent: #8fd400; --accent-strong: #8fd400; --ok: #5fd38d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d0e11; --fg: #eef0f3; --muted: #9aa0aa; --line: #262a31; --card: #14161a; --code: #1b1e23;
+    --accent: #8fd400; --accent-strong: #8fd400; --ok: #5fd38d;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.65 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 56rem; margin: 0 auto; padding: 0 16px 5rem; }
+  a { color: var(--accent); }
+  code, pre, kbd { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-ligatures: none; }
+  code { background: var(--code); border-radius: 5px; padding: .08rem .35rem; font-size: .88em; overflow-wrap: anywhere; }
+  pre { background: var(--term); color: var(--term-fg); border-radius: 12px; padding: 1rem 1.15rem; overflow-x: auto;
+    font-size: .86rem; line-height: 1.6; margin: .9rem 0 1.2rem; }
+  pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
+  pre .c { color: #8b919c; }
+  pre .p { color: #8fd400; }
+
+  nav.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 0; }
+  .brand { white-space: nowrap; font-weight: 800; font-size: 1.15rem; letter-spacing: -.02em; color: var(--fg); text-decoration: none; }
+  .brand span { color: var(--accent-strong); }
+  nav.top .links { display: flex; gap: 1.1rem; font-size: .95rem; flex-wrap: wrap; }
+  nav.top .links a { color: var(--muted); text-decoration: none; }
+  nav.top .links a:hover { color: var(--fg); }
+
+  .hero { padding: 2.5rem 0 1rem; }
+  h1 { font-size: clamp(2.2rem, 7vw, 3.8rem); line-height: 1.04; letter-spacing: -.04em; margin: 0 0 1rem; font-weight: 800; }
+  h1 span { color: var(--accent-strong); }
+  .lead { font-size: 1.2rem; color: var(--muted); max-width: 44rem; margin: 0 0 1.6rem; }
+  .cta { display: flex; gap: .75rem; flex-wrap: wrap; margin-bottom: 2rem; }
+  .btn { display: inline-block; padding: .7rem 1.25rem; border-radius: 10px; font-weight: 600; text-decoration: none; }
+  .btn.primary { background: var(--accent-strong); color: #0d1a00; }
+  .btn.ghost { border: 1px solid var(--line); color: var(--fg); }
+  .btn:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  video { width: 100%; height: auto; aspect-ratio: 16/9; display: block; border-radius: 14px; border: 1px solid var(--line); background: #0d0e11; }
+
+  h2 { font-size: 1.7rem; letter-spacing: -.025em; margin: 3.6rem 0 .6rem; line-height: 1.2; }
+  h3 { font-size: 1.1rem; margin: 1.8rem 0 .4rem; }
+  .kicker { color: var(--accent); font: 600 .8rem "JetBrains Mono", monospace; text-transform: uppercase; letter-spacing: .08em; margin-top: 3.6rem; }
+  .kicker + h2 { margin-top: .3rem; }
+  p { margin: .6rem 0; }
+  ul, ol { padding-left: 1.3rem; }
+  li { margin: .35rem 0; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr)); gap: 12px; margin: 1.2rem 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.05rem 1.15rem; }
+  .card h3 { margin: 0 0 .3rem; font-size: 1rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+
+  .flow { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch; margin: 1.2rem 0; }
+  .flow .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; font-size: .93rem; }
+  .flow .box b { display: block; margin-bottom: .35rem; }
+  .flow .box ol { margin: 0; padding-left: 1.1rem; color: var(--muted); }
+  .flow .arrow { align-self: center; text-align: center; color: var(--muted); font: 500 .8rem "JetBrains Mono", monospace; }
+  .flow .arrow div { font-size: 1.6rem; color: var(--accent-strong); line-height: 1; }
+  @media (max-width: 640px) { .flow { grid-template-columns: 1fr; } .flow .arrow div { transform: rotate(90deg); } }
+
+  .req { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 1.2rem 0; }
+  .req .row { display: grid; grid-template-columns: 13rem 1fr; gap: 1rem; padding: 1rem 1.15rem; border-top: 1px solid var(--line); background: var(--card); }
+  .req .row:first-child { border-top: 0; }
+  .req .row > div:first-child { font-weight: 600; }
+  .req .row p, .req .row ul { margin: .2rem 0; color: var(--muted); font-size: .95rem; }
+  .req .tag { display: inline-block; font: 600 .7rem "JetBrains Mono", monospace; padding: .1rem .45rem; border-radius: 5px;
+    background: var(--code); color: var(--accent); margin-top: .35rem; }
+  @media (max-width: 640px) { .req .row { grid-template-columns: 1fr; gap: .2rem; } }
+
+  .agent { border: 1px solid var(--accent-strong); border-radius: 14px; padding: 1.3rem 1.3rem 1rem; margin: 1.2rem 0;
+    background: color-mix(in srgb, var(--accent-strong) 6%, var(--card)); }
+  .agent h3 { margin-top: 0; }
+  .agents { display: flex; flex-wrap: wrap; gap: .45rem; margin: .5rem 0 1rem; }
+  .agents span { border: 1px solid var(--line); background: var(--card); border-radius: 20px; padding: .15rem .7rem; font-size: .85rem; }
+  .prompt { position: relative; }
+  .prompt pre { white-space: pre-wrap; padding-right: 5.5rem; }
+  @media (max-width: 640px) { .prompt pre { padding-right: 1.15rem; padding-top: 2.9rem; } }
+  .copy { position: absolute; top: .6rem; right: .6rem; border: 1px solid #3a3f48; background: #1f2228; color: #e9ecf1;
+    border-radius: 8px; padding: .3rem .7rem; font: 600 .8rem Inter, sans-serif; cursor: pointer; }
+  .copy:focus-visible { outline: 2px solid #8fd400; }
+
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 3rem; margin: 1.6rem 0; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: .05rem; width: 2rem; height: 2rem; border-radius: 50%;
+    background: var(--accent-strong); color: #0d1a00; font-weight: 800; display: grid; place-items: center; font-size: .95rem; }
+  .steps > li > b:first-child { display: block; font-size: 1.05rem; }
+
+  .table { overflow-x: auto; margin: 1rem 0; border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; background: var(--card); }
+  th, td { text-align: left; padding: .6rem .8rem; border-top: 1px solid var(--line); vertical-align: top; }
+  thead th { border-top: 0; color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+  td code { white-space: nowrap; }
+  .wrap td code { white-space: normal; }
+
+  .warn { border-left: 4px solid var(--accent-strong); background: var(--card); border-radius: 0 10px 10px 0; padding: .8rem 1rem; margin: 1rem 0; }
+  .warn p { margin: .2rem 0; }
+  footer { margin-top: 4rem; padding-top: 1.3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
+  footer p { margin: .35rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="top" aria-label="Main">
+    <a class="brand" href="#">vast<span>-serve</span></a>
+    <div class="links">
+      <a href="#requirements">Requirements</a>
+      <a href="#agent">Agent setup</a>
+      <a href="#manual">Manual setup</a>
+      <a href="#tools">Tools</a>
+      <a href="#stopping">Stopping</a>
+      <a href="#reference">Reference</a>
+      <a href="https://github.com/nemke82/vast-serve">GitHub</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <h1>A 321B model. <span>On GPUs you rent.</span></h1>
+    <p class="lead">vast-serve runs GLM-5.3-Flash 321B, and other open-weight models, on GPUs you rent from
+      <a href="https://vast.ai">vast.ai</a>. Then you can use it from Claude Code, Codex or any OpenAI-compatible tool, at
+      <code>127.0.0.1:18300</code> on your own computer. One command sets up the rented instance and connects it. One command
+      stops it, and only reports success once vast.ai confirms it.</p>
+    <div class="cta">
+      <a class="btn primary" href="#agent">Let your agent set it up</a>
+      <a class="btn ghost" href="#manual">Set it up yourself</a>
+      <a class="btn ghost" href="https://github.com/nemke82/vast-serve">View on GitHub</a>
+    </div>
+    <video controls playsinline preload="metadata" poster="assets/vast-serve.jpg" width="1920" height="1080"
+      aria-label="A 20-second overview: start.sh sets up a rented vast.ai instance, the endpoint is ready on localhost, stop.sh confirms the stop">
+      <source src="assets/vast-serve.mp4" type="video/mp4">
+      <a href="assets/vast-serve.mp4">Watch the 20-second overview</a>
+    </video>
+  </section>
+
+  <p class="kicker">What it is</p>
+  <h2>Rented GPUs, set up for you, reachable only from your computer</h2>
+  <p>vast.ai is a marketplace where people rent out GPU machines by the hour. A machine with four RTX 3090s costs far less
+    than a cloud H100, but it arrives empty. vast-serve does the rest: it checks the hardware, installs the engine, downloads
+    the model, starts the server, runs a test completion and opens an SSH tunnel to <code>http://127.0.0.1:18300</code>.</p>
+  <pre><code><span class="p">$</span> ./start.sh glm53-305 --check --instance 1234567   <span class="c"># check the hardware first</span>
+<span class="p">$</span> ./start.sh glm53-305 --bg                         <span class="c"># install, serve and connect</span>
+== READY: glm-5.3-flash-uncensored-3.05bpw (glm53-305, ctx 131072) ==
+  OpenAI     http://127.0.0.1:18300/v1   (key: any string, e.g. sk-local)
+  Anthropic  http://127.0.0.1:18300      (/v1/messages)
+  Web UI     http://127.0.0.1:18300/
+
+<span class="p">$</span> ./stop.sh             <span class="c"># stop the instance: the disk still bills</span>
+<span class="p">$</span> ./stop.sh --destroy   <span class="c"># delete it and all its files: all its billing ends</span></code></pre>
+
+  <h3>What it does on 4× RTX 3090</h3>
+  <div class="table"><table>
+    <tbody>
+      <tr><td>Model</td><td>GLM-5.3-Flash 321B, 3.05 bpw (<code>glm53-305</code>)</td></tr>
+      <tr><td>Speed</td><td><b>70 to 78 tokens/s</b> for code and prose with short prompts</td></tr>
+      <tr><td>Context</td><td>set to 128K (the longest prompt tested was about 11K tokens)</td></tr>
+      <tr><td>Tool use</td><td>short tasks worked in <b>Claude Code</b> and <b>Codex</b></td></tr>
+      <tr><td>Price</td><td>about <b>$0.81/hour</b> for our instance, as listed by vast.ai. Prices vary, and data transfer can cost extra.</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="grid">
+    <div class="card"><h3>Three APIs and a web UI</h3><p>OpenAI Chat Completions and Responses, Anthropic Messages, and a chat page,
+      on your own machine through SSH.</p></div>
+    <div class="card"><h3>Checks before it downloads</h3><p>Disk, VRAM, CPU and RAM are checked first, using the container's own
+      limits and not just the host's.</p></div>
+    <div class="card"><h3>Keeps going if you disconnect</h3><p>The work runs detached on the instance. Run the same command to
+      re-attach; finished steps are skipped.</p></div>
+    <div class="card"><h3>Confirmed stops</h3><p><code>./stop.sh</code> reports success only once vast.ai's own instance list
+      shows the instance stopped or gone.</p></div>
+    <div class="card"><h3>Two engines, pinned</h3><p><a href="https://github.com/mw00/project-maya">Project Maya</a> for GLM-5.3-Flash
+      (EXL3 with DFlash2 drafting) and <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> for GGUF models.</p></div>
+    <div class="card"><h3>Never rents for you</h3><p>You choose and rent the machine on vast.ai. vast-serve only sets up an instance
+      you already have, and stops it when you ask.</p></div>
+  </div>
+
+  <div class="warn">
+    <p><b>Billing starts when you rent</b> and continues until you delete the instance. A stopped instance still bills for its disk.</p>
+    <p><b>The machine isn't yours.</b> Its owner may be able to read your prompts and files. Don't send private data.</p>
+    <p><b>The models are uncensored</b>, and the GLM-5.3 profiles use a drafter licensed for non-commercial use only.
+      See <a href="#privacy">Privacy and responsible use</a>.</p>
+  </div>
+
+  <h3>Project status</h3>
+  <div class="table"><table>
+    <tbody>
+      <tr><td><b>Tested on a real instance</b></td><td><code>glm53-305</code> (build, load, speed, short tool-use tasks) and stopping with <code>./stop.sh</code></td></tr>
+      <tr><td><b>Not tested on one yet</b></td><td><code>./stop.sh --destroy</code>, resuming a stopped instance, the other profiles, long coding sessions and prompts near 128K</td></tr>
+    </tbody>
+  </table></div>
+  <p>Prefer Google Colab, with billing in compute units and no machine to pick? See the sister project,
+    <a href="https://nemke82.github.io/colab-serve/">colab-serve</a>.</p>
+
+  <h3>How it works</h3>
+  <div class="flow">
+    <div class="box"><b>Your computer</b><ol>
+      <li><code>start.sh</code> uploads <code>remote/</code> over SSH</li>
+      <li>launches the setup, detached</li>
+      <li>follows its log and result</li>
+      <li><code>tunnel.sh</code> forwards 127.0.0.1:18300</li></ol></div>
+    <div class="arrow"><div>⇄</div>SSH</div>
+    <div class="box"><b>Your vast.ai instance</b><ol>
+      <li>check: x86_64, GPUs, VRAM, RAM, disk, AVX2</li>
+      <li>CUDA toolkit if missing, then build Maya</li>
+      <li>download, verify and pack the model</li>
+      <li>serve on the container's 127.0.0.1:18290 and test</li></ol></div>
+  </div>
+  <p>Maya's commit, the GLM-5.3 model revisions, the drafter (with its SHA-256) and the llama.cpp release are pinned; override them with
+    <code>MAYA_COMMIT</code> and <code>LLAMA_TAG</code>. The GGUF profiles follow their repository's <code>main</code> branch unless you set
+    <code>HF_REV</code>. Your connection details are kept in <code>~/.local/state/vast-serve</code>, not in the repo.</p>
+
+  <p class="kicker" id="requirements">Before you start</p>
+  <h2>Requirements</h2>
+  <div class="req">
+    <div class="row"><div>A vast.ai account with credit<br><span class="tag">required</span></div><div>
+      <p>vast.ai bills your account balance while an instance exists. GPU time ends when the instance stops; its disk bills
+        until you delete it. Data transfer can cost extra, depending on the host.</p></div></div>
+    <div class="row"><div>A Linux computer<br><span class="tag">required</span></div><div>
+      <p>With <code>bash</code>, <code>ssh</code>, <code>curl</code>, <code>tar</code> and <code>python3</code>. Other systems are
+        untested. No local GPU and no local disk space for models: everything heavy happens on the instance.</p></div></div>
+    <div class="row"><div>The vast CLI and an API key<br><span class="tag">required for stop.sh</span></div><div>
+      <p><code>vastai</code>, installed with <code>uv</code> or <code>pipx</code>, with an API key saved. <b><code>./stop.sh</code>
+        can only stop or destroy your instance if the CLI is logged in</b>, so set it up before you rent. It can also add SSH keys
+        and look up the instance's address. Without it, use the <a href="https://console.vast.ai/instances/">vast.ai console</a>.</p></div></div>
+    <div class="row"><div>An SSH key for vast.ai<br><span class="tag">required</span></div><div>
+      <p>A separate key, not one that opens your own servers, without a passphrase so the tunnel can reconnect by itself. Add its
+        public half to your vast.ai account <b>before</b> you rent: account keys only reach instances created afterwards.</p></div></div>
+    <div class="row"><div>The right instance<br><span class="tag">you rent it</span></div><div>
+      <ul>
+        <li><b>Template:</b> PyTorch (Vast) (<code>vastai/pytorch</code>), x86_64, SSH access. Jupyter isn't needed.</li>
+        <li><b>GPUs:</b> 4× RTX 3090, PCIe 4.0 x8 or better if you can.</li>
+        <li><b>System RAM:</b> see the table below. <b>Check it before you rent.</b></li>
+        <li><b>Container disk:</b> 200 GB for one GLM-5.3 profile up to 3.05 bpw, 500 GB to keep several. It's fixed when you rent.</li>
+        <li><b>CPU:</b> AVX2 required. More real cores help, because the CPU computes the experts that stay in RAM.</li>
+      </ul></div></div>
+    <div class="row"><div>Hugging Face<br><span class="tag">not needed</span></div><div>
+      <p>No account or token: only public repositories are used, and no token is sent to the instance.</p></div></div>
+  </div>
+
+  <h3>Why RAM matters</h3>
+  <p>Four 3090s have 96 GB of VRAM, and GLM-5.3-Flash doesn't fit in it. The least-used experts go to system RAM, and whatever
+    doesn't fit there is read from disk, which is <b>much</b> slower.</p>
+  <div class="table"><table>
+    <thead><tr><th>Profile</th><th>Weights</th><th>VRAM + RAM needed</th><th>Free RAM for 4× 24 GB</th></tr></thead>
+    <tbody>
+      <tr><td><code>glm53-251</code></td><td>99 GiB</td><td>~113 GiB</td><td>32 GiB or more</td></tr>
+      <tr><td><code>glm53-305</code></td><td>118 GiB</td><td>~133 GiB</td><td>64 GiB or more</td></tr>
+      <tr><td><code>glm53-405</code></td><td>154 GiB</td><td>~173 GiB</td><td>96 GiB or more</td></tr>
+      <tr><td><code>glm45air</code>, <code>qwen122b</code></td><td>~70 GiB</td><td>fits in VRAM</td><td>16 GiB</td></tr>
+      <tr><td><code>glm47flash</code></td><td>23 GiB</td><td>fits in VRAM</td><td>16 GiB, quick smoke test</td></tr>
+    </tbody>
+  </table></div>
+  <p>The 3.05 and 4.05 bpw totals are based on Maya's <code>docs/MEMORY.md</code>; the 2.51 bpw total is an estimate. What counts is the
+    RAM the <i>container</i> may use, not the whole host's. <code>./start.sh --check</code> shows it.</p>
+
+  <p class="kicker" id="agent">The fast way</p>
+  <h2>Let your coding agent set it up</h2>
+  <p>vast-serve is shell scripts and a detailed README, which coding agents handle well. Claude Code, Codex or any other popular
+    agent CLI can install the vast CLI, make the SSH key, check the instance, start the model, test it and connect your tools.
+    Three things stay with you: <b>creating and saving the API key</b>, <b>renting the instance</b>, and <b>deciding when to stop or
+    destroy it</b>, because each of them spends or protects your money.</p>
+
+  <div class="agent">
+    <h3>Works with the agent you already use</h3>
+    <div class="agents"><span>Claude Code</span><span>Codex CLI</span><span>Gemini CLI</span><span>opencode</span><span>Cursor</span><span>GitHub Copilot CLI</span><span>aider</span></div>
+    <p>Open your agent in an empty folder and paste this:</p>
+    <div class="prompt">
+      <pre><code id="agent-prompt">Set up vast-serve (https://github.com/nemke82/vast-serve) for me. Read its README first and follow it.
+
+1. Check that I have bash, ssh, curl, tar and python3, and clone the repository.
+2. Install the vast CLI with `uv tool install vastai` (or pipx) if `vastai` is missing.
+3. Don't handle my API key. Tell me how to create one with limited permissions on https://cloud.vast.ai/manage-keys/ and to save it myself with `vastai set api-key` in a normal terminal. Then run `vastai show instances` to confirm the login.
+4. Create a separate SSH key with `ssh-keygen -t ed25519 -N "" -C "vast-serve" -f ~/.ssh/id_ed25519_vast` and show me the public key to add to my vast.ai account.
+5. Tell me exactly what to rent for the profile I want (template, GPUs, RAM, disk), and wait until I give you the instance ID. Never rent anything yourself.
+6. Run `./start.sh &lt;profile&gt; --check --instance &lt;ID&gt;`, explain the result, and only then `./start.sh &lt;profile&gt; --bg`.
+7. Test it with `curl -s -m 10 http://127.0.0.1:18300/v1/models` and show me how to connect my tools.
+8. Never run ./stop.sh as a test. When I say I'm done, ask whether to stop (the disk still bills) or destroy (all files deleted), run it, and confirm it printed CONFIRMED.</code></pre>
+      <button class="copy" type="button" data-copy="agent-prompt">Copy</button>
+    </div>
+    <p><b>Why you save the API key yourself.</b> <code>vastai set api-key</code> asks for the key at a hidden prompt, which keeps it out
+      of your shell history and out of the agent's context. It needs a normal terminal; in Claude Code you can type
+      <code>! vastai set api-key</code>. Treat the key like a password: never paste it into a chat.</p>
+    <p><b>Keep your agent and the rented model apart.</b> The agent you use for setup runs on its usual service. If you then point Claude
+      Code at the rented model, use the separate config below (<code>CLAUDE_CONFIG_DIR=~/.claude-vast</code>), so your normal memory,
+      instructions and MCP servers are not sent to someone else's machine.</p>
+  </div>
+
+  <p class="kicker" id="manual">Step by step</p>
+  <h2>Set it up manually</h2>
+  <ol class="steps">
+    <li><b>Get the repo</b>
+      <pre><code>git clone https://github.com/nemke82/vast-serve.git
+cd vast-serve</code></pre></li>
+    <li><b>Make an SSH key for vast.ai</b>
+      <pre><code>ssh-keygen -t ed25519 -N "" -C "vast-serve" -f ~/.ssh/id_ed25519_vast
+export VAST_SSH_KEY=~/.ssh/id_ed25519_vast    <span class="c"># in every terminal where you use vast-serve</span></code></pre>
+      Never share the private key (the file without <code>.pub</code>).</li>
+    <li><b>Set up the vast CLI and an API key</b>
+      <pre><code>uv tool install vastai      <span class="c"># or: pipx install vastai</span>
+vastai --version            <span class="c"># "command not found"? uv tool update-shell, then a new terminal</span></code></pre>
+      Create an API key on the <a href="https://cloud.vast.ai/manage-keys/">Keys page</a> (<b>+New</b> under API Keys; with a team,
+      switch to the account that owns the instance first). <b>A new key has full access by default</b>, so limit it:
+      <div class="table"><table>
+        <thead><tr><th>Permission</th><th>Needed for</th></tr></thead>
+        <tbody>
+          <tr><td><code>instance_read</code></td><td>listing instances, looking up the address, confirming a stop or destroy</td></tr>
+          <tr><td><code>instance_write</code></td><td><code>./stop.sh</code>, <code>./stop.sh --destroy</code>, <code>vastai start instance</code>, <code>vastai attach ssh</code></td></tr>
+          <tr><td><code>user_write</code> (optional)</td><td>only for <code>vastai create ssh-key</code>. It can also change your account, including creating API keys, so it's better left out: add the SSH key on the Keys page instead.</td></tr>
+        </tbody>
+      </table></div>
+      <code>instance_write</code> can also rent new instances, so even a limited key can spend money. Save the key at the hidden prompt,
+      then check the login (this only lists, it changes nothing):
+      <pre><code>vastai set api-key        <span class="c"># paste the key at the prompt, not on the command line</span>
+chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/vastai/vast_api_key"
+vastai show instances</code></pre>
+      <b>Don't run <code>./stop.sh</code> as a test: it really stops the instance.</b></li>
+    <li><b>Add the public key</b> before you rent, so new instances get it:
+      <pre><code>vastai create ssh-key ~/.ssh/id_ed25519_vast.pub    <span class="c"># needs user_write; or paste it on the Keys page</span>
+vastai attach ssh 1234567 ~/.ssh/id_ed25519_vast.pub <span class="c"># an instance that already exists</span></code></pre>
+      Without the CLI, click the key icon on the instance's card and paste <code>cat ~/.ssh/id_ed25519_vast.pub</code>.</li>
+    <li><b>Rent the instance and find its SSH address</b>
+      Rent it on vast.ai with <a href="#requirements">the settings above</a>. <b>Billing starts when you rent.</b> Then either pass
+      <code>--instance 1234567</code> and let vast-serve look up the address, copy the SSH command from the <b>Connect</b> button, or
+      read the Open Ports line ending in <code>→ 22/tcp</code>: <code>203.0.113.10:40199 → 22/tcp</code> means
+      <code>ssh -p 40199 root@203.0.113.10</code>. Test it; it should list all your GPUs:
+      <pre><code>ssh -i "$VAST_SSH_KEY" -o IdentitiesOnly=yes -p 40199 root@203.0.113.10 nvidia-smi -L</code></pre></li>
+    <li><b>Check the hardware</b> (uploads the scripts, builds and downloads nothing):
+      <pre><code>./start.sh --list
+./start.sh glm53-305 --check --instance 1234567
+./start.sh glm53-305 --check --ssh 'ssh -p 40199 root@203.0.113.10' --instance 1234567   <span class="c"># without the CLI</span></code></pre>
+      The address is remembered. Keep <code>--instance</code> in the command so the ID is saved for <code>./stop.sh</code>.
+      If the check warns about RAM, pick a smaller profile.</li>
+    <li><b>Install, serve and connect</b>
+      <pre><code>./start.sh glm53-305 --bg</code></pre>
+      It installs missing build tools, builds Maya, downloads and packs the model, starts the server, runs a test completion and opens
+      the tunnel. The first run downloads 118 GiB for 3.05 bpw, at least 17 minutes at 1 Gbit/s, plus the build. If SSH drops or you
+      press Ctrl+C, run the same command to re-attach.</li>
+    <li><b>Test it</b>
+      <pre><code>curl -s -m 10 http://127.0.0.1:18300/v1/models
+curl -s -m 300 http://127.0.0.1:18300/v1/chat/completions \
+  -H 'Content-Type: application/json' -H 'Authorization: Bearer sk-local' \
+  -d '{"model":"glm-5.3-flash-uncensored-3.05bpw","messages":[{"role":"user","content":"Hello"}]}'
+./status.sh     <span class="c"># GPUs, RAM, disk, server log</span></code></pre>
+      Or chat at <a href="http://127.0.0.1:18300/">http://127.0.0.1:18300/</a>. If the tunnel closes, <code>./tunnel.sh --bg</code>.
+      When you're done, see <a href="#stopping">Stopping</a>.</li>
+  </ol>
+
+  <p class="kicker" id="tools">Use it</p>
+  <h2>Connect Claude Code, Codex and other tools</h2>
+  <div class="table"><table>
+    <tbody>
+      <tr><td>OpenAI base URL</td><td><code>http://127.0.0.1:18300/v1</code> (Chat Completions and Responses)</td></tr>
+      <tr><td>Anthropic base URL</td><td><code>http://127.0.0.1:18300</code> (<b>without</b> <code>/v1</code>)</td></tr>
+      <tr><td>API key</td><td>any text, such as <code>sk-local</code> (never a real key)</td></tr>
+      <tr><td>Model</td><td>the profile's model name, also shown by <code>/v1/models</code></td></tr>
+      <tr><td>Context</td><td>131072 for <code>glm53-*</code>, 65536 for the bundled GGUF profiles, or your <code>--ctx</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>The examples use <code>glm53-305</code>. <b>For another profile, change both the model name and the context size</b>, and the URL
+    if you use another <code>--port</code>. Before you use a coding agent:</p>
+  <ul>
+    <li>It runs commands and edits files <b>on your machine</b>. These models have no refusal behaviour, so keep approval prompts and sandboxing on.</li>
+    <li>Everything it reads, including your files and command output, goes to the rented machine.</li>
+    <li>Use at least 64K of context, preferably 128K. Agents send long instructions first, so the first reply can be slow.</li>
+  </ul>
+
+  <h3>Claude Code</h3>
+  <pre><code>mkdir -p ~/vast-test && cd ~/vast-test
+
+CLAUDE_CONFIG_DIR=~/.claude-vast \
+ANTHROPIC_API_KEY= \
+ANTHROPIC_BASE_URL=http://127.0.0.1:18300 \
+ANTHROPIC_AUTH_TOKEN=sk-local \
+ANTHROPIC_MODEL=glm-5.3-flash-uncensored-3.05bpw \
+ANTHROPIC_DEFAULT_HAIKU_MODEL=glm-5.3-flash-uncensored-3.05bpw \
+CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072 \
+claude --permission-mode manual</code></pre>
+  <p>It only applies to that run: plain <code>claude</code> still uses your normal account. The first start asks for a theme, shows
+    security notes, then asks whether you trust the folder: <b>"No, exit" is selected by default, so choose "Yes, I trust this folder".</b>
+    It shouldn't ask you to log in; if it does, check that you pasted the whole command.</p>
+  <div class="table"><table>
+    <thead><tr><th>Setting</th><th>Why it is there</th></tr></thead>
+    <tbody>
+      <tr><td><code>CLAUDE_CONFIG_DIR=~/.claude-vast</code></td><td><b>Privacy.</b> Your normal memory, instructions and MCP servers can hold private data, and Claude Code would send it to the rented machine. This starts with an empty config.</td></tr>
+      <tr><td><code>ANTHROPIC_API_KEY=</code></td><td>keeps a real API key in your terminal from being used</td></tr>
+      <tr><td><code>ANTHROPIC_DEFAULT_HAIKU_MODEL</code></td><td>the model for background tasks (replaces the deprecated <code>ANTHROPIC_SMALL_FAST_MODEL</code>)</td></tr>
+      <tr><td><code>CLAUDE_CODE_MAX_CONTEXT_TOKENS</code></td><td>Claude Code doesn't know this model and assumed <b>1M tokens</b> in our test. It must match the server, or long chats fail.</td></tr>
+      <tr><td><code>--permission-mode manual</code></td><td>A new config can start in <b>auto mode</b>, and here the same uncensored model may be doing its safety checks. Check that the status line says "manual mode on".</td></tr>
+    </tbody>
+  </table></div>
+  <p>Optional, added before <code>claude</code>: <code>ANTHROPIC_DEFAULT_SONNET_MODEL</code> and <code>ANTHROPIC_DEFAULT_OPUS_MODEL</code>
+    (same name) for the <code>sonnet</code>/<code>opus</code> aliases; <code>API_TIMEOUT_MS=1800000</code> for very long prompts;
+    <code>CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1</code> to turn off telemetry and auto-updates; <code>CLAUDE_CODE_ATTRIBUTION_HEADER=0</code>
+    to drop the client-version block from the system prompt.</p>
+  <p><b>Try it:</b> <code>Reply with PONG</code>, then <code>Create hello.py that prints the first 10 prime numbers, run it and show me the
+    output</code> (check that the file exists), then <code>Add a test for hello.py and run it</code>. Read each approval before you accept
+    it. To start over: <code>rm -rf ~/.claude-vast</code>.</p>
+  <div class="warn"><p><b>This isn't a sandbox.</b> Claude Code has the same access to your files as you do, and can still load
+    <code>CLAUDE.md</code> files and settings from the current folder, the folders above it and your organization. Use an empty folder or
+    a project you're happy to share. Exiting Claude Code doesn't stop billing.</p></div>
+  <p><b>Shortcut:</b> put the same command in a function in <code>~/.zshrc</code> or <code>~/.bashrc</code> and run <code>vast-claude</code>:</p>
+  <pre><code>vast-claude() {
+  CLAUDE_CONFIG_DIR=~/.claude-vast ANTHROPIC_API_KEY= \
+  ANTHROPIC_BASE_URL=http://127.0.0.1:18300 ANTHROPIC_AUTH_TOKEN=sk-local \
+  ANTHROPIC_MODEL=glm-5.3-flash-uncensored-3.05bpw \
+  ANTHROPIC_DEFAULT_HAIKU_MODEL=glm-5.3-flash-uncensored-3.05bpw \
+  CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072 \
+  claude --permission-mode manual "$@"
+}</code></pre>
+
+  <h3>Codex CLI</h3>
+  <p>Codex only supports the <b>Responses API</b> (<code>wire_api = "chat"</code> has been removed), and both engines here support it.
+    With Codex 0.134 or newer, create <code>~/.codex/vast.config.toml</code>:</p>
+  <pre><code>model = "glm-5.3-flash-uncensored-3.05bpw"
+model_provider = "vast"
+model_context_window = 131072
+model_auto_compact_token_limit = 110000    <span class="c"># below the context. For 65536, try 50000</span>
+
+[model_providers.vast]
+name = "vast-serve"
+base_url = "http://127.0.0.1:18300/v1"
+wire_api = "responses"
+stream_idle_timeout_ms = 1800000</code></pre>
+  <pre><code>codex --profile vast                              <span class="c"># interactive</span>
+codex exec --profile vast "Explain this project"  <span class="c"># one task</span></code></pre>
+  <p>Plain <code>codex</code> keeps your normal settings. This provider needs no API key. Codex warns that it has no metadata for the
+    model and uses fallback values; that's fine. Hosted tools such as web search don't run on this server.</p>
+
+  <h3>OpenCode</h3>
+  <p>For OpenCode 1.x, in <code>opencode.json</code> in your project (OpenCode 2 uses different field names; see its
+    <a href="https://opencode.ai/docs/providers/">provider docs</a>):</p>
+  <pre><code>{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "vast/glm-5.3-flash-uncensored-3.05bpw",
+  "small_model": "vast/glm-5.3-flash-uncensored-3.05bpw",
+  "provider": {
+    "vast": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "vast-serve",
+      "options": { "baseURL": "http://127.0.0.1:18300/v1", "apiKey": "sk-local" },
+      "models": {
+        "glm-5.3-flash-uncensored-3.05bpw": { "limit": { "context": 131072, "output": 16384 } }
+      }
+    }
+  }
+}</code></pre>
+
+  <h3>Aider</h3>
+  <pre><code>OPENAI_API_BASE=http://127.0.0.1:18300/v1 OPENAI_API_KEY=sk-local \
+  aider --model openai/glm-5.3-flash-uncensored-3.05bpw</code></pre>
+  <p>The <code>openai/</code> prefix tells Aider which API to use; it isn't part of the model's name.</p>
+
+  <h3>Any other tool</h3>
+  <p>Choose "OpenAI-compatible" or "custom" as the provider with the values above, or use environment variables in a separate terminal:</p>
+  <pre><code>export OPENAI_BASE_URL=http://127.0.0.1:18300/v1    <span class="c"># OpenAI SDKs</span>
+export OPENAI_API_BASE=http://127.0.0.1:18300/v1    <span class="c"># Aider and some others</span>
+export OPENAI_API_KEY=sk-local</code></pre>
+  <pre><code>from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:18300/v1", api_key="sk-local")
+reply = client.chat.completions.create(
+    model="glm-5.3-flash-uncensored-3.05bpw",
+    messages=[{"role": "user", "content": "Hello"}],
+)
+print(reply.choices[0].message.content)</code></pre>
+  <p>For an Anthropic-compatible tool, use the base URL without <code>/v1</code>. A tool in Docker can't reach the host through its own
+    <code>127.0.0.1</code>; on Linux, run it with <code>--network host</code>.</p>
+
+  <h3>What has been tested</h3>
+  <p>With the real <code>glm53-305</code> model on 4× RTX 3090, <b>Claude Code 2.1.332 and Codex 0.172.0</b> each created a Python file,
+    ran it and reported the correct output, in 20 s and 43 s. Codex first tried an <code>apply_patch</code> command that wasn't available,
+    then wrote the file with a shell command. A direct Chat Completions tool call also worked. Long coding sessions, these tools with
+    llama.cpp, and the OpenCode and Aider examples haven't been tested yet.</p>
+
+  <h3>Client problems</h3>
+  <div class="table wrap"><table>
+    <thead><tr><th>Symptom</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>connection refused</td><td>The tunnel is closed: <code>./tunnel.sh --bg</code>. Then check the server with <code>./status.sh</code>.</td></tr>
+      <tr><td>404</td><td>Check the base URL: with <code>/v1</code> for OpenAI tools, without it for Claude Code.</td></tr>
+      <tr><td>Claude Code: "model isn't recognized"</td><td>Expected. Set <code>CLAUDE_CODE_MAX_CONTEXT_TOKENS</code> to the server's context.</td></tr>
+      <tr><td>"Prompt is too long" or "ran out of room"</td><td>Make the tool's context match the server, compact the conversation, or turn off unused MCP servers.</td></tr>
+      <tr><td>Codex: <code>wire_api = "chat"</code> is no longer supported</td><td>Use <code>wire_api = "responses"</code>.</td></tr>
+      <tr><td>timeouts on long prompts</td><td>Raise the tool's timeout, and look for disk reads (see <a href="#requirements">Why RAM matters</a>).</td></tr>
+      <tr><td>poor tool calls or loops</td><td>Try <code>glm53-305</code> or <code>glm53-405</code>, and give the agent smaller tasks.</td></tr>
+    </tbody>
+  </table></div>
+
+  <p class="kicker" id="stopping">Billing</p>
+  <h2>Stopping: what still bills</h2>
+  <div class="table"><table>
+    <thead><tr><th>Command</th><th>Instance</th><th>GPU billing</th><th>Disk billing</th><th>Files</th></tr></thead>
+    <tbody>
+      <tr><td><b><code>./stop.sh</code></b></td><td>stopped</td><td>ends</td><td><b>continues</b></td><td>kept, but someone else can rent the GPUs</td></tr>
+      <tr><td><b><code>./stop.sh --destroy</code></b></td><td>deleted</td><td>ends</td><td>ends</td><td><b>deleted</b>, asks first</td></tr>
+      <tr><td><code>./stop.sh --unload</code></td><td>running, model unloaded</td><td><b>continues</b></td><td><b>continues</b></td><td>kept</td></tr>
+      <tr><td><code>./stop.sh --tunnel</code></td><td>running, model loaded</td><td><b>continues</b></td><td><b>continues</b></td><td>kept</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>Back soon?</b> <code>./stop.sh</code> keeps the build and the downloaded model.</li>
+    <li><b>Done for a while?</b> <code>./stop.sh --destroy</code> ends all of the instance's billing; next time, rent a new one and start
+      fresh. Volumes you rented separately bill on their own.</li>
+    <li>Stopping and destroying need the instance ID and the <b>logged-in</b> vast CLI. The ID is saved if you used <code>--instance</code>;
+      otherwise <code>./stop.sh --instance 1234567</code>.</li>
+  </ul>
+  <div class="warn"><p><b>Look for <code>CONFIRMED</code> at the end.</b> The vast CLI can exit 0 even when a request fails, so
+    <code>stop.sh</code> only reports success once vast.ai's own instance list shows the instance stopped or gone. Otherwise it prints
+    <code>MAY STILL BE BILLING</code> and exits with an error: open the <a href="https://console.vast.ai/instances/">console</a> now.</p></div>
+  <p>Don't stop or destroy during an install: that interrupts it. After a stop, the next run skips finished steps and resumes the download.</p>
+  <h3>Resume after <code>./stop.sh</code></h3>
+  <pre><code>vastai start instance 1234567
+vastai show instances              <span class="c"># wait until it is running</span>
+./start.sh glm53-305 --bg          <span class="c"># looks up the new SSH port and skips finished steps</span></code></pre>
+  <p>If someone else has rented the GPUs meanwhile, the instance can't start until they're free, and its disk keeps billing. Wait, or destroy it and rent another.</p>
+  <h3>Start fresh after <code>./stop.sh --destroy</code></h3>
+  <pre><code>./start.sh glm53-305 --check --instance NEW_ID --ssh 'ssh -p PORT root@HOST'
+./start.sh glm53-305 --bg</code></pre>
+
+  <p class="kicker" id="reference">Reference</p>
+  <h2>Profiles</h2>
+  <div class="table"><table>
+    <thead><tr><th>Profile</th><th>Model</th><th>Fits</th></tr></thead>
+    <tbody>
+      <tr><td><code>glm53-251</code></td><td>GLM-5.3-Flash 321B Uncensored, EXL3 2.51 bpw (99 GiB), Maya</td><td>VRAM + RAM ≥ 113 GiB</td></tr>
+      <tr><td><code>glm53-305</code></td><td>GLM-5.3-Flash 321B Uncensored, EXL3 3.05 bpw (118 GiB), Maya, <b>tested</b></td><td>VRAM + RAM ≥ 133 GiB</td></tr>
+      <tr><td><code>glm53-405</code></td><td>GLM-5.3-Flash 321B Uncensored, EXL3 4.05 bpw (154 GiB), Maya</td><td>VRAM + RAM ≥ 173 GiB</td></tr>
+      <tr><td><code>glm45air</code></td><td>GLM-4.5-Air 106B abliterated, Q4_K_M (73 GB), llama.cpp</td><td>all in VRAM on 4× 24 GB</td></tr>
+      <tr><td><code>qwen122b</code></td><td>Qwen3.5-122B-A10B abliterated, i1-Q4_K_M (74 GB), llama.cpp</td><td>all in VRAM on 4× 24 GB</td></tr>
+      <tr><td><code>glm47flash</code></td><td>GLM-4.7-Flash 30B abliterated, i1-Q6_K (25 GB), llama.cpp</td><td>quick smoke test</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Measured results</h3>
+  <p><code>glm53-305</code> (3.05 bpw, DFlash2, 128K context, one request at a time) on 4× RTX 3090 (PCIe 4.0 x16), a Threadripper PRO
+    5965WX and about 120 GiB of usable container RAM; Maya v1.1.86, CUDA 13.0, driver 580. Single runs at temperature 0 through the SSH
+    tunnel with short prompts, so yours will vary.</p>
+  <div class="table"><table>
+    <thead><tr><th>Test</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>writing code (2 runs, 700 tokens each)</td><td>73 and 78 tokens/s</td></tr>
+      <tr><td>writing prose (600 tokens)</td><td>70 tokens/s</td></tr>
+      <tr><td>8,625-token prompt, then 200 tokens</td><td>first token after 7.8 s (about 1,100 prompt tokens/s), then 67 tokens/s</td></tr>
+      <tr><td>VRAM used</td><td>about 23.5 of 24 GiB on each card</td></tr>
+      <tr><td>model load / download</td><td>65 s / 19 min at about 109 MiB/s</td></tr>
+      <tr><td><code>./stop.sh</code> until <code>CONFIRMED</code></td><td>40 s</td></tr>
+    </tbody>
+  </table></div>
+  <p>Prompts near 128K haven't been tested. Maya loaded fine even though the container's <code>memlock</code> limit stayed at 8 MiB, so
+    that warning alone doesn't rule a host out. For reference, Maya's README lists a user's 4× RTX 3090 at 86.5 tok/s with a different
+    quant and 256K context.</p>
+
+  <h3>Maya settings for several GPUs</h3>
+  <ul>
+    <li><b><code>--kv int8</code>, not <code>k8v4</code>.</b> Only <code>int8</code> turns on Maya's compressed cache for GLM; <code>k8v4</code> falls back to FP16, about twice the memory.</li>
+    <li><b>All GPUs are listed in the config</b>, so Maya adds <code>--layer-split auto</code> and balances the layers itself.</li>
+    <li><b>No <code>--spec-min-p</code>, CPU lane or PCIe share.</b> Those were tuned for one GPU; Maya has its own multi-GPU defaults.</li>
+    <li><b><code>fit_max_tokens</code> is on.</b> Otherwise Maya rejects a request whose prompt plus <code>max_tokens</code> exceeds the context. Claude Code can ask for 32,000 output tokens, so at 128K it would fail at about 99K prompt tokens.</li>
+    <li><b>A cap on pinned RAM in containers.</b> Maya sizes its RAM pool from the host's free memory, not the container's limit, and could be OOM-killed. vast-serve sets <code>MAYA_GLM_RAM_GB</code> to the container's limit minus 16 GB, and <code>MAYA_GLM_CPU_LANE</code> under a CPU quota.</li>
+  </ul>
+
+  <h2>Commands</h2>
+  <div class="table"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>./start.sh &lt;profile&gt; [--ctx N] [--port N] [--bg]</code></td><td>provision, serve and open the tunnel</td></tr>
+      <tr><td><code>./start.sh --list</code></td><td>list the profiles</td></tr>
+      <tr><td><code>./start.sh &lt;profile&gt; --check</code></td><td>check the hardware against a profile</td></tr>
+      <tr><td><code>./tunnel.sh [--port N] [--bg]</code></td><td>reopen the tunnel without touching the server</td></tr>
+      <tr><td><code>./status.sh</code></td><td>state of the instance and the server</td></tr>
+      <tr><td><code>./stop.sh</code></td><td>stop the instance on vast.ai (the disk still bills)</td></tr>
+      <tr><td><code>./stop.sh --destroy</code></td><td>delete the instance and end all its billing</td></tr>
+    </tbody>
+  </table></div>
+  <p>Add <code>--name NAME</code> to any command to work with several instances, each with its own <code>--port</code>.</p>
+
+  <h2>Add a model</h2>
+  <p>Create <code>profiles/&lt;name&gt;.env</code>:</p>
+  <pre><code>DESC="My model"
+ENGINE="llama"                  <span class="c"># llama (GGUF) or maya (GLM-5.3-Flash in EXL3)</span>
+HF_REPO="someone/Some-GGUF"     <span class="c"># public repos only, no HF token is sent</span>
+HF_REV="main"                   <span class="c"># optional, a commit is better</span>
+HF_FILE="model-Q4_K_M.gguf"     <span class="c"># llama only. For split files, the 00001-of-N shard</span>
+MODEL_NAME="my-model"
+CTX="32768"
+SIZE_GB=20                      <span class="c"># download size, for the disk check</span>
+MIN_VRAM_GB=24                  <span class="c"># total across all GPUs</span>
+<span class="c"># POOL_GB=133                   # maya: VRAM + RAM needed, for the warning</span>
+<span class="c"># MMPROJ_FILE="mmproj.gguf"     # llama: vision projector from the same repo</span>
+<span class="c"># EXTRA_ARGS="--temp 0.7"       # extra engine flags</span></code></pre>
+
+  <h2>Troubleshooting</h2>
+  <div class="table wrap"><table>
+    <thead><tr><th>Symptom</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td><code>SSH failed</code> or <code>Permission denied (publickey)</code></td><td>Is the instance running? Are you using the port mapped to <code>22/tcp</code>? Is your key on <i>this instance</i>? Try <code>VAST_SSH_KEY</code>. After a host key error because the instance was replaced at the same address, delete <code>~/.local/state/vast-serve/default.known_hosts</code>.</td></tr>
+      <tr><td><code>VRAM + RAM is ... wants about ...</code></td><td>Use a smaller profile or rent a host with more RAM.</td></tr>
+      <tr><td><code>the Maya build failed</code></td><td>Read <code>/workspace/vast-serve/run/build.log</code>. "unsupported GNU version" means g++ is too new for that CUDA version.</td></tr>
+      <tr><td><code>the job ended without a result</code></td><td>Usually an OOM kill or a restart of the instance. Run the same command again.</td></tr>
+      <tr><td>out of memory on a GPU</td><td>Use a smaller <code>--ctx</code>, or add <code>EXTRA_ARGS="--vram-reserve-mib 1200"</code> to a Maya profile.</td></tr>
+      <tr><td>slow answers with a busy disk</td><td>Not enough RAM, so experts are read from disk. See <a href="#requirements">Why RAM matters</a>.</td></tr>
+      <tr><td><code>This action requires login</code></td><td>No API key is saved, or it's no longer valid. Save one again with <code>vastai set api-key</code>, as your normal user, not with <code>sudo</code>.</td></tr>
+      <tr><td><code>401</code> or <code>403</code> from the vast CLI</td><td>The key is wrong, was deleted or lacks a permission. Check it on the Keys page.</td></tr>
+      <tr><td>"That isn't a Vast API key"</td><td>Copy the whole API key (64 characters, 0-9 and a-f), not your SSH key.</td></tr>
+      <tr><td>a new key is saved but the old one is used</td><td><code>VAST_API_KEY</code> is set and overrides it: <code>unset VAST_API_KEY</code> and remove it from your shell startup files.</td></tr>
+      <tr><td>your instance isn't listed</td><td>The key belongs to another account or team. Create one in the account that owns the instance.</td></tr>
+      <tr><td><code>stop.sh</code>: <code>no instance ID is saved</code></td><td><code>./stop.sh --instance 1234567</code>.</td></tr>
+      <tr><td><code>stop.sh</code>: <code>MAY STILL BE BILLING</code></td><td>Open the <a href="https://console.vast.ai/instances/">console</a> <b>now</b> and stop or destroy the instance there. Then fix the key.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Logs are in <code>/workspace/vast-serve/run/</code> on the instance. The offline tests run with <code>tests/test.sh</code>; set
+    <code>MAYA_SRC=/path/to/project-maya</code> to also check the config against Maya's own server code.</p>
+
+  <h2 id="privacy">Privacy and responsible use</h2>
+  <ul>
+    <li>The server listens only on <code>127.0.0.1</code> in the container and is reached through SSH. No port is opened to the internet.</li>
+    <li><b>It isn't private from the host.</b> vast.ai machines belong to third parties, and whoever runs one may be able to read its memory
+      and disk, including your prompts. Don't send secrets, credentials or client data.</li>
+    <li>Anyone who can log in to your computer can use the local port: there's no API key check.</li>
+    <li>The bundled profiles are <b>abliterated</b> community models without refusal behaviour. You are responsible for how you use them,
+      and for following the law, vast.ai's terms and the licenses.</li>
+    <li><b>The DFlash2 drafter is CC BY-NC-ND 4.0: non-commercial use only.</b> Every Maya profile uses it.</li>
+    <li><b>Your vast.ai API key</b> controls your account and can rent machines. Never put it in the repo, a chat, a screenshot or the
+      instance. Keys don't expire by default: if one leaks, delete it on the Keys page, check your instances and billing, and make a new one.</li>
+  </ul>
+
+  <h2>Contributing and credits</h2>
+  <p>Test results from other GPUs are especially welcome: see <a href="https://github.com/nemke82/vast-serve/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>
+    and the <a href="https://github.com/nemke82/vast-serve/blob/main/CHANGELOG.md">changelog</a>.</p>
+  <p>Built on <a href="https://github.com/mw00/project-maya">Project Maya</a> and <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a>,
+    with <a href="https://github.com/alesha-pro/tools/tree/main/colab-g4-glm53">alesha-pro/tools</a> (the launcher colab-serve grew from).
+    Model builds by MikeRoz (EXL3 quants), Anbeeld (DFlash2 GGUF), huihui-ai, mradermacher, tachyphylaxis and the original model teams.</p>
+
+  <footer>
+    <p><a href="https://github.com/nemke82/vast-serve">vast-serve on GitHub</a> · MIT License (models and the drafter have their own
+      licenses) · sister project: <a href="https://nemke82.github.io/colab-serve/">colab-serve</a>.</p>
+    <p>An independent project, not affiliated with or endorsed by vast.ai.</p>
+  </footer>
+</main>
+<script>
+  document.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = document.getElementById(b.dataset.copy).innerText;
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () { b.textContent = "Select and copy"; });
+    });
+  });
+</script>
+</body>
+</html>

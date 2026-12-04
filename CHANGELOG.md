@@ -2,6 +2,13 @@
 
 Versions use the release date: `vYYYY.MM.DD`.
 
+## Unreleased
+
+### Added
+
+- A website, <https://nemke82.github.io/vast-serve/>, with a 20-second overview video: what vast-serve is, what to rent,
+  the requirements, setup by a coding agent with a copy-paste prompt, every manual step and the full reference.
+
 ## v2026.11.30
 
 First release.
