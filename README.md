@@ -7,7 +7,9 @@
 **Run a 321B model on GPUs you rent from [vast.ai](https://vast.ai), and use it from Claude Code, Codex or any
 OpenAI-compatible tool.**
 
-[![vast-serve: a 321B model on GPUs you rent. Watch the 20-second overview](docs/assets/vast-serve.jpg)](https://nemke82.github.io/vast-serve/)
+[![vast-serve: a 321B model on GPUs you rent](docs/assets/vast-serve.jpg)](https://nemke82.github.io/vast-serve/)
+
+https://github.com/user-attachments/assets/ba70304e-65ce-4150-a191-33a98540a260
 
 **[Read the full guide on the website](https://nemke82.github.io/vast-serve/)**: what it is, what to rent, the requirements,
 how to let Claude Code, Codex or another coding agent set it up for you, and every manual step.
