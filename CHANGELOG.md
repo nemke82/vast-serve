@@ -2,7 +2,7 @@
 
 Versions use the release date: `vYYYY.MM.DD`.
 
-## Unreleased
+## v2026.12.21
 
 ### Added
 
@@ -11,6 +11,13 @@ Versions use the release date: `vYYYY.MM.DD`.
   image files. It runs only while a picture is read, in memory the model lends it. `--no-vision` serves text only.
 - A website, <https://nemke82.github.io/vast-serve/>, with a 20-second overview video: what vast-serve is, what to rent,
   the requirements, setup by a coding agent with a copy-paste prompt, every manual step and the full reference.
+
+### Tested on real hardware
+
+- `glm53-305` with pictures on 4x RTX 3090: the picture reader built in 125 s, and a test picture (shapes, colors and
+  text) was described correctly through the Anthropic API in 12.6 s.
+- Resuming a stopped instance: `vastai start instance <ID>`, then `./start.sh glm53-305 --bg` loaded the model already
+  on disk in about 3 minutes.
 
 ## v2026.11.30
 
