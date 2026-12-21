@@ -36,6 +36,8 @@ Details are in [Measured results](#measured-results).
 - **Confirmed stops.** `./stop.sh` only reports success once vast.ai's instance list shows that the instance stopped.
 - **Two engines.** [Project Maya](https://github.com/mw00/project-maya) for GLM-5.3-Flash (EXL3 with DFlash2 drafting)
   and [llama.cpp](https://github.com/ggml-org/llama.cpp) for GGUF models. Both versions are pinned.
+- **Pictures on GLM-5.3-Flash.** Maya's picture reader (`maya-vision`) is built and its two files (1.1 GB) are
+  downloaded, so Claude Code can paste screenshots and read image files. `--no-vision` serves text only.
 
 ## Quick start
 
@@ -278,8 +280,8 @@ If the check warns about RAM, pick a smaller profile.
 ./start.sh glm53-305 --bg
 ```
 
-This one command checks the hardware, installs missing build tools, builds Maya, downloads and packs the model, starts
-the server, runs a test completion and opens the tunnel. GGUF profiles skip the build and use prebuilt llama.cpp.
+This one command checks the hardware, installs missing build tools, builds Maya and its picture reader, downloads and
+packs the model, starts the server, runs a test completion and opens the tunnel. GGUF profiles skip the build and use prebuilt llama.cpp.
 
 The first run downloads 118 GiB for 3.05 bpw, which takes at least 17 minutes at 1 Gbit/s, plus the build. If `nvcc` or
 the CUDA headers are missing, it also installs NVIDIA's `cuda-toolkit-12-8` in the container. Later runs skip finished
@@ -501,13 +503,14 @@ examples.
 | "Prompt is too long" or "ran out of room" | Make the tool's context setting match the server, compact the conversation, or turn off unused MCP servers. |
 | Codex: `wire_api = "chat"` is no longer supported | Use `wire_api = "responses"`. |
 | timeouts on long prompts | Raise the tool's timeout, and look for disk reads (see "Why RAM matters"). |
+| 400 "started without the vision encoder" | A picture reached a text-only server. Run `./start.sh <profile> --bg` again without `--no-vision`, then start a new session (`/clear`): the picture stays in the conversation and every later request fails. |
 | poor tool calls or loops | Try `glm53-305` or `glm53-405`, and give the agent smaller tasks. |
 
 ## Commands
 
 | command | what it does |
 |---|---|
-| `./start.sh <profile> [--ctx N] [--port N] [--bg]` | provision, serve and open the tunnel |
+| `./start.sh <profile> [--ctx N] [--port N] [--no-vision] [--bg]` | provision, serve and open the tunnel (`--no-vision`: GLM-5.3-Flash without pictures) |
 | `./start.sh --list` | list profiles |
 | `./start.sh <profile> --check` | check the hardware against a profile |
 | `./tunnel.sh [--port N] [--bg]` | reopen the tunnel without touching the server |
@@ -587,6 +590,9 @@ These differ from colab-serve's single-GPU settings. They are based on the sourc
 - **A cap on pinned RAM in containers.** Maya sizes its RAM pool from the host's free memory and doesn't look at the
   container's limit, so it could be OOM-killed. If a limit applies, vast-serve sets `MAYA_GLM_RAM_GB` to what the
   container can use minus 16 GB. If a CPU quota applies, it also sets `MAYA_GLM_CPU_LANE`.
+- **Pictures cost no VRAM between requests.** The config's `vision` entry is the one Maya's own setup writes. The server
+  starts `maya-vision` on GPU 0 only while a request's new pictures are read, in expert-cache memory the engine lends
+  it, then takes that memory back. A request with a new picture waits a second or two longer.
 
 ## Adding a model
 
@@ -613,6 +619,7 @@ MIN_VRAM_GB=24                  # total across all GPUs
 |---|---|
 | `SSH failed` or `Permission denied (publickey)` | Is the instance running? Are you using the port mapped to `22/tcp`? Is your key on *this instance*? Try `VAST_SSH_KEY`. If you get a host key error because the instance was replaced at the same address, delete `~/.local/state/vast-serve/default.known_hosts`. |
 | `VRAM + RAM is ... wants about ...` | Use a smaller profile or rent a host with more RAM. |
+| `the picture reader did not build` | Read `/workspace/vast-serve/run/build-vision.log`, or serve text only with `--no-vision`. |
 | `the Maya build failed` | Read `/workspace/vast-serve/run/build.log`. "unsupported GNU version" means g++ is too new for that CUDA version. |
 | `the job ended without a result` | Usually an OOM kill or a restart of the instance. Run the same command again. |
 | out of memory on a GPU | Use a smaller `--ctx`, or add `EXTRA_ARGS="--vram-reserve-mib 1200"` to a Maya profile. |

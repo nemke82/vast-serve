@@ -57,7 +57,7 @@ server_pids() {
   for d in /proc/[0-9]*; do
     exe="$(readlink "$d/exe" 2>/dev/null || true)"
     cmd="$({ tr '\0' ' ' < "$d/cmdline"; } 2>/dev/null || true)"
-    case "$exe" in "$ROOT"/project-maya/build/*|"$ROOT"/llama/*) echo "${d#/proc/}"; continue ;; esac
+    case "$exe" in "$ROOT"/project-maya/build/*|"$ROOT"/project-maya/build-vision/*|"$ROOT"/llama/*) echo "${d#/proc/}"; continue ;; esac
     case "$cmd" in *python*" $ROOT/project-maya/serve/server.py "*) echo "${d#/proc/}" ;; esac
   done
 }

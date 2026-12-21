@@ -5,6 +5,9 @@ Differences from a single-GPU (Colab G4) config, all checked against Maya v1.1.8
   * --kv int8, not k8v4. The GLM engine only compresses its cache for int8. It accepts k8v4 but then
     uses FP16, about twice the size.
   * No --spec-min-p, CPU lane or PCIe share. Maya picks its own values (0.5 on three GPUs or more).
+  * "vision" (pictures): maya-vision with GLM-5.3-Flash's mmproj and vocab, as Maya's setup writes it. The server
+    starts it only while a request's new pictures are read, on the first GPU, in expert-cache memory the engine
+    lends it (VLEND / VRECLAIM), so the model's VRAM plan is the same with pictures on or off.
   * MAYA_GLM_RAM_GB is one total for all GPUs. Maya sizes its pinned RAM from the HOST's MemAvailable and
     doesn't look at the container's limit, so without this cap the engine can be OOM-killed.
 """
@@ -26,7 +29,7 @@ def build(e):
     if e.get("CPU_QUOTA") and int(e["CPU_QUOTA"]) < int(e["NPROC"]):
         # More busy threads than the CPU quota allows get throttled. Half: the quota counts SMT threads.
         env["MAYA_GLM_CPU_LANE"] = str(max(1, int(e["CPU_QUOTA"]) // 2))
-    return {
+    cfg = {
         "exe": f"{root}/project-maya/build/maya",
         "args": args,
         "cwd": f"{root}/project-maya",
@@ -42,6 +45,9 @@ def build(e):
         "fit_max_tokens": True,
         "env": env,
     }
+    if e.get("VISION_EXE"):
+        cfg["vision"] = {"exe": e["VISION_EXE"], "mmproj": e["VISION_MMPROJ"], "model": e["VISION_VOCAB"], "gpu": True}
+    return cfg
 
 
 if __name__ == "__main__":

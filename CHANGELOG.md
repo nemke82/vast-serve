@@ -6,6 +6,9 @@ Versions use the release date: `vYYYY.MM.DD`.
 
 ### Added
 
+- Pictures for the GLM-5.3-Flash profiles: Maya's picture reader (`maya-vision`) is built for the instance's GPUs and
+  GLM-5.3-Flash's vision files (1.1 GB, pinned and checksummed) are downloaded, so clients can send screenshots and
+  image files. It runs only while a picture is read, in memory the model lends it. `--no-vision` serves text only.
 - A website, <https://nemke82.github.io/vast-serve/>, with a 20-second overview video: what vast-serve is, what to rent,
   the requirements, setup by a coding agent with a copy-paste prompt, every manual step and the full reference.
 

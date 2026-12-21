@@ -39,6 +39,11 @@ cfg() { env -i PATH="$PATH" ROOT=/r PACK=/p CTX=131072 DFLASH=/d.gguf MODEL_NAME
 is "config, host RAM"  "$(cfg RAM_GB=200 RAM_SRC=host CPU_QUOTA=)" "[0, 1, 2, 3] {} False int8"
 is "config, limits"    "$(cfg RAM_GB=54 RAM_SRC=container CPU_QUOTA=16)" "[0, 1, 2, 3] {'MAYA_GLM_RAM_GB': '38', 'MAYA_GLM_CPU_LANE': '8'} False int8"
 is "config fits max_tokens" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["fit_max_tokens"])' "$T/c.json")" True
+vis() { python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1])).get("vision"); print(v and (v["exe"], v["mmproj"], v["model"], v["gpu"]))' "$T/c.json"; }
+cfg RAM_GB=200 RAM_SRC=host CPU_QUOTA= >/dev/null
+is "config, pictures off" "$(vis)" None
+cfg RAM_GB=200 RAM_SRC=host CPU_QUOTA= VISION_EXE=/r/v VISION_MMPROJ=/r/m.gguf VISION_VOCAB=/r/t.gguf >/dev/null
+is "config, pictures on"  "$(vis)" "('/r/v', '/r/m.gguf', '/r/t.gguf', True)"
 if [ -n "${MAYA_SRC:-}" ]; then
   out="$(cd "$MAYA_SRC" && PYTHONPATH="tools:." python3 -c '
 import json, sys

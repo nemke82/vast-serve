@@ -4,7 +4,7 @@
 #
 # Usage:
 #   ./start.sh <profile> --ssh 'ssh -p 12345 root@1.2.3.4'   first run (paste it from vast.ai)
-#   ./start.sh <profile> [--instance ID] [--ctx N] [--port 18300] [--name NAME] [--bg]
+#   ./start.sh <profile> [--instance ID] [--ctx N] [--port 18300] [--name NAME] [--no-vision] [--bg]
 #   ./start.sh --check [--ssh '...' | --instance ID]         hardware check only, changes nothing else
 #   ./start.sh --list
 #
@@ -17,7 +17,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 LLAMA_TAG="${LLAMA_TAG:-b12816}"
 MAYA_COMMIT="${MAYA_COMMIT:-38f1b77fdf4230abe6cffd8d6ea2a4b59ec01dda}"   # v1.1.86
-PROFILE="" LOCAL_PORT=18300 MODE=fg CHECK=0 OV_CTX="" OV_SSH="" OV_INSTANCE=""
+PROFILE="" LOCAL_PORT=18300 MODE=fg CHECK=0 OV_CTX="" OV_SSH="" OV_INSTANCE="" VISION=1
 
 list_profiles() {
   local f
@@ -36,6 +36,7 @@ while [ $# -gt 0 ]; do
     --port)     LOCAL_PORT="${2:?}"; shift 2 ;;
     --name)     NAME="${2:?}"; shift 2 ;;
     --bg)       MODE=--bg; shift ;;
+    --no-vision) VISION=0; shift ;;
     --check)    CHECK=1; shift ;;
     -h|--help)  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*)         die "unknown option: $1" ;;
@@ -105,7 +106,7 @@ fi
 job="$(printf '%s=%q ' ENGINE "$ENGINE" HF_REPO "$HF_REPO" HF_REV "$HF_REV" HF_FILE "$HF_FILE" \
   MODEL_NAME "$MODEL_NAME" CTX "$CTX" MMPROJ_FILE "$MMPROJ_FILE" EXTRA_ARGS "$EXTRA_ARGS" \
   SIZE_GB "$SIZE_GB" POOL_GB "$POOL_GB" MIN_VRAM_GB "$MIN_VRAM_GB" \
-  LLAMA_TAG "$LLAMA_TAG" MAYA_COMMIT "$MAYA_COMMIT" PORT "$REMOTE_PORT")"
+  LLAMA_TAG "$LLAMA_TAG" MAYA_COMMIT "$MAYA_COMMIT" PORT "$REMOTE_PORT" VISION "$VISION")"
 vssh "env $job bash $ROOT/remote/launch.sh" || die "could not start provisioning (see above)"
 echo "  Ctrl+C is safe: the work continues on the instance (and so does billing)."
 

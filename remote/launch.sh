@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/common.sh"
 mkdir -p "$RUN" "$ROOT/models"
 command -v flock >/dev/null || { apt-get -qq update && apt-get -qq install -y util-linux; } >/dev/null 2>&1
-want="$ENGINE $HF_REPO@$HF_REV $HF_FILE $MODEL_NAME ctx=$CTX mmproj=$MMPROJ_FILE args=$EXTRA_ARGS llama=$LLAMA_TAG maya=$MAYA_COMMIT port=$PORT"
+want="$ENGINE $HF_REPO@$HF_REV $HF_FILE $MODEL_NAME ctx=$CTX mmproj=$MMPROJ_FILE args=$EXTRA_ARGS llama=$LLAMA_TAG maya=$MAYA_COMMIT port=$PORT vision=${VISION:-1}"
 exec 8> "$RUN/launch.lock"; flock 8
 if ! flock -n "$RUN/job.lock" true; then
   [ "$(cat "$RUN/job" 2>/dev/null)" = "$want" ] || die "another job is already running: $(cat "$RUN/job"). Wait for it to finish."
